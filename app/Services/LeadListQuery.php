@@ -77,8 +77,8 @@ class LeadListQuery
         return Lead::visibleTo($user)
             ->when($byLoss, fn ($q) => $this->losses->narrowLeads($q, $from, $to, $filters['reason'] ?? null))
             ->tap(fn (Builder $q) => RecordSearch::apply($q, $filters['search'] ?? null,
-                ['first_name', 'middle_name', 'last_name', 'mobile_number', 'email'],
-                ['first_name', 'middle_name', 'last_name'], ['mobile_number']))
+                ['first_name', 'middle_name', 'last_name', 'mobile_number', 'alternate_mobile_number', 'email'],
+                ['first_name', 'middle_name', 'last_name'], ['mobile_number', 'alternate_mobile_number']))
             ->when($filters['project_id'] ?? null, fn ($q, $v) => $q->where('project_id', $v))
             ->when($filters['source'] ?? null, fn ($q, $v) => $q->where('source', $v))
             // where the leads report's "By channel partner" rows drill through to

@@ -83,6 +83,12 @@ class LeadRequest extends FormRequest
              */
             'mobile_number' => [$this->alreadyMissing('mobile_number') ? 'nullable' : 'required', 'digits:10'],
 
+            /*
+             | Optional, at every stage, and open to telecallers. Never part of
+             | the duplicate check — that stays on mobile_number alone.
+             */
+            'alternate_mobile_number' => ['nullable', 'digits:10', 'different:mobile_number'],
+
             'email' => ['nullable', 'email', 'max:150'],
             'project_id' => ['required', 'exists:projects,id'],
 
@@ -222,6 +228,8 @@ class LeadRequest extends FormRequest
     {
         return [
             'mobile_number.digits' => 'Enter a 10 digit mobile number.',
+            'alternate_mobile_number.digits' => 'Enter a 10 digit mobile number.',
+            'alternate_mobile_number.different' => 'The second number must be different from the main mobile number.',
             'channel_partner_id.required' => 'Choose the channel partner this lead came through.',
             'reason.required_if' => 'Select why this lead was lost.',
         ] + $this->followUpMessages();

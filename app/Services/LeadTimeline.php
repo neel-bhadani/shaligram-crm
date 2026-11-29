@@ -58,6 +58,7 @@ class LeadTimeline
         'middle_name' => 'Middle name',
         'last_name' => 'Last name',
         'mobile_number' => 'Mobile',
+        'alternate_mobile_number' => 'Second mobile number',
         'email' => 'Email',
         'project_id' => 'Project',
         'source' => 'Source',
