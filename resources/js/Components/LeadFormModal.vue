@@ -25,7 +25,7 @@ const emit = defineEmits(['close'])
  */
 const blank = {
   first_name: '', middle_name: '', last_name: '',
-  mobile_number: '', email: '',
+  mobile_number: '', alternate_mobile_number: '', email: '',
   project_id: '', source: 'walk_in',
   /*
    | `broker_name` is NOT here any more, and it is not sent.
@@ -400,6 +400,9 @@ const submit = () => {
           <p v-for="(line, i) in duplicate.lines" :key="i" class="mt-0.5">{{ line }}</p>
           <p class="mt-1">{{ duplicate.detail }}</p>
         </div>
+      </FormField>
+      <FormField label="Second mobile number (optional)" :error="form.errors.alternate_mobile_number">
+        <input v-model="form.alternate_mobile_number" type="text" maxlength="10" inputmode="numeric" />
       </FormField>
       <FormField label="Email" :error="form.errors.email" :hint="lockedHint">
         <input v-model="form.email" type="email" :disabled="coreFieldsLocked" />

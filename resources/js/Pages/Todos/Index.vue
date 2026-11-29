@@ -492,6 +492,11 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
                     <button v-if="t.lead" class="btn-xs" @click="openSwitchProject(t)">Switch project</button>
                   </template>
                   <CallButtons v-if="t.lead?.mobile_number" compact :mobile="t.lead.mobile_number" />
+                  <span v-if="t.lead?.alternate_mobile_number" class="flex items-center gap-1"
+                        :title="`Second mobile: ${t.lead.alternate_mobile_number}`">
+                    <span class="text-[10px] font-semibold text-slate-400">2nd</span>
+                    <CallButtons compact :mobile="t.lead.alternate_mobile_number" />
+                  </span>
                 </div>
               </td>
             </tr>
@@ -610,9 +615,13 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
             Full width on a phone: this is the layout where someone is actually
             standing in front of the customer, and the dialler is the point.
           -->
-          <div v-if="t.lead?.mobile_number || t.status === 'pending'"
+          <div v-if="t.lead?.mobile_number || t.lead?.alternate_mobile_number || t.status === 'pending'"
                class="mt-3 space-y-2 border-t border-slate-100 pt-3">
             <CallButtons v-if="t.lead?.mobile_number" :mobile="t.lead.mobile_number" />
+            <div v-if="t.lead?.alternate_mobile_number" class="flex items-center gap-2">
+              <span class="flex-none text-[11px] font-semibold text-slate-400">2nd · {{ t.lead.alternate_mobile_number }}</span>
+              <CallButtons compact :mobile="t.lead.alternate_mobile_number" />
+            </div>
             <div v-if="t.status === 'pending'" class="flex flex-wrap gap-2">
               <button class="btn flex-1 py-1.5 text-xs" @click="openComplete(t)">Update</button>
               <button class="btn-xs flex-1" @click="openEdit(t)">Edit</button>

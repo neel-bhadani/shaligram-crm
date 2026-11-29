@@ -394,7 +394,8 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
               <div v-if="requirementsLine(l)" class="w-0 min-w-full truncate text-xs text-slate-400"
                    :title="requirementsLine(l, Infinity, Infinity)">{{ requirementsLine(l) }}</div>
             </td>
-            <td class="whitespace-nowrap px-2 py-3">{{ l.mobile_number }}<MissingContactBadge :lead="l" class="!whitespace-normal" /></td>
+            <td class="whitespace-nowrap px-2 py-3">{{ l.mobile_number }}<MissingContactBadge :lead="l" class="!whitespace-normal" />
+              <div v-if="l.alternate_mobile_number" class="text-xs text-slate-400">{{ l.alternate_mobile_number }}</div></td>
             <td class="px-2 py-3"><StageBadge :stage="l.stage" /></td>
             <td class="px-2 py-3">{{ l.project?.name }}</td>
             <td class="px-2 py-3">
@@ -432,6 +433,7 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
               <div class="w-full min-w-0 sm:flex-1">
                 <div class="break-words font-semibold">{{ l.full_name }}</div>
                 <div class="text-xs text-slate-400">{{ l.mobile_number }}</div>
+                <div v-if="l.alternate_mobile_number" class="text-xs text-slate-400">{{ l.alternate_mobile_number }}</div>
                 <MissingContactBadge :lead="l" class="mt-1" />
                 <div v-if="l.email" class="wrap-anywhere text-xs text-slate-400">{{ l.email }}</div>
                 <div v-if="requirementsLine(l)" class="truncate text-xs text-slate-400"

@@ -100,7 +100,7 @@ class TodoController extends Controller
                  | warning has to stay quiet about, because the receiving person
                  | is not known until the round robin runs on save.
                  */
-                'lead:id,first_name,middle_name,last_name,mobile_number,stage,project_id,stage_changed_at,created_at,not_connected_count,assigned_to,assigned_role',
+                'lead:id,first_name,middle_name,last_name,mobile_number,alternate_mobile_number,stage,project_id,stage_changed_at,created_at,not_connected_count,assigned_to,assigned_role',
                 'lead.project:id,name',
                 // role too: the Handled by column stacks it under the name
                 'owner:id,first_name,last_name,role',
