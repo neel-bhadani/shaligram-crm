@@ -80,7 +80,9 @@ class ElevenZaWebhookTest extends TestCase
     {
         Queue::fake();
 
-        $this->deliver($this->payload(), key: 'not-our-key')->assertUnauthorized();
+        $this->deliver($this->payload(), key: 'not-our-key')->assertUnauthorized()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'error', 'success' => false, 'message' => 'Invalid API key']);
 
         Queue::assertNothingPushed();
         $this->assertSame(0, IntegrationEvent::count());
@@ -90,7 +92,9 @@ class ElevenZaWebhookTest extends TestCase
     {
         Queue::fake();
 
-        $this->deliver($this->payload(), key: null)->assertUnauthorized();
+        $this->deliver($this->payload(), key: null)->assertUnauthorized()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'error', 'success' => false, 'message' => 'Invalid API key']);
 
         Queue::assertNothingPushed();
         $this->assertSame(0, IntegrationEvent::count());
@@ -158,7 +162,9 @@ class ElevenZaWebhookTest extends TestCase
     {
         config(['integrations.providers.whatsapp.built' => false]);
 
-        $this->deliver($this->payload())->assertNotFound();
+        $this->deliver($this->payload())->assertNotFound()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'error', 'success' => false, 'message' => 'Not found']);
     }
 
     /* ---------------- always 200 ---------------- */
@@ -167,10 +173,29 @@ class ElevenZaWebhookTest extends TestCase
     {
         Queue::fake();
 
-        $this->deliver($this->payload())->assertOk();
+        $this->deliver($this->payload())->assertOk()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'success', 'success' => true, 'message' => 'Received']);
 
         Queue::assertPushed(ProcessWhatsAppLead::class, fn (ProcessWhatsAppLead $job) => $job->type === 'insert'
             && $job->data['mobileNo'] === '919820012345');
+    }
+
+    public function test_the_answer_is_json_even_when_the_client_does_not_ask_for_json(): void
+    {
+        Queue::fake();
+
+        $this->post(self::URL, $this->payload(), ['x-api-key' => self::KEY, 'Accept' => '*/*'])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'success', 'success' => true, 'message' => 'Received']);
+
+        config(['integrations.providers.whatsapp.built' => false]);
+
+        $this->post(self::URL, $this->payload(), ['x-api-key' => self::KEY, 'Accept' => '*/*'])
+            ->assertNotFound()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'error', 'success' => false, 'message' => 'Not found']);
     }
 
     /** @return array<string, array{0: array<string, mixed>}> */
@@ -189,7 +214,9 @@ class ElevenZaWebhookTest extends TestCase
     {
         Queue::fake();
 
-        $this->deliver($body)->assertOk();
+        $this->deliver($body)->assertOk()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'success', 'success' => true, 'message' => 'Received, but the payload had no type or mobile number']);
 
         Queue::assertNothingPushed();
         $this->assertSame('failed', IntegrationEvent::sole()->result);
@@ -200,7 +227,9 @@ class ElevenZaWebhookTest extends TestCase
         Queue::fake();
         Integration::forProvider('whatsapp')->update(['is_active' => false]);
 
-        $this->deliver($this->payload())->assertOk();
+        $this->deliver($this->payload())->assertOk()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertExactJson(['status' => 'success', 'success' => true, 'message' => 'Received, but WhatsApp leads are switched off in the CRM']);
 
         Queue::assertNothingPushed();
         $event = IntegrationEvent::sole();
