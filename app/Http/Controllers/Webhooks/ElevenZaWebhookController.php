@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProcessWhatsAppLead;
 use App\Models\Integration;
 use App\Services\IntegrationLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -29,9 +29,11 @@ class ElevenZaWebhookController extends Controller
 
     private const TYPES = ['insert', 'update'];
 
-    public function handle(Request $request, IntegrationLogger $log): Response
+    public function handle(Request $request, IntegrationLogger $log): JsonResponse
     {
-        abort_unless(config('integrations.providers.'.self::PROVIDER.'.built'), 404);
+        if (! config('integrations.providers.'.self::PROVIDER.'.built')) {
+            return response()->json(['status' => 'error', 'success' => false, 'message' => 'Not found'], 404);
+        }
 
         $integration = Integration::forProvider(self::PROVIDER);
 
@@ -48,7 +50,7 @@ class ElevenZaWebhookController extends Controller
                 Integration::recordRejection(self::PROVIDER);
             }
 
-            return response('Invalid API key.', 401);
+            return response()->json(['status' => 'error', 'success' => false, 'message' => 'Invalid API key'], 401);
         }
 
         Integration::recordDelivery(self::PROVIDER);
@@ -64,17 +66,17 @@ class ElevenZaWebhookController extends Controller
                 'Payload from 11za was not understood: it needs a type of "insert" or "update" and a data.mobileNo.',
             );
 
-            return response('', 200);
+            return response()->json(['status' => 'success', 'success' => true, 'message' => 'Received, but the payload had no type or mobile number']);
         }
 
         if (! $integration->isReady()) {
             $log->failed(self::PROVIDER, $mobileNo, 'Received while the integration was switched off or incomplete.');
 
-            return response('', 200);
+            return response()->json(['status' => 'success', 'success' => true, 'message' => 'Received, but WhatsApp leads are switched off in the CRM']);
         }
 
         ProcessWhatsAppLead::dispatch($type, $data);
 
-        return response('', 200);
+        return response()->json(['status' => 'success', 'success' => true, 'message' => 'Received']);
     }
 }
