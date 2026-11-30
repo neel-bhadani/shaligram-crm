@@ -210,6 +210,7 @@ class DataExporter
                 ['key' => 'first_name',        'label' => 'First Name'],
                 ['key' => 'last_name',         'label' => 'Last Name'],
                 ['key' => 'mobile_number',     'label' => 'Mobile Number', 'text' => true],
+                ['key' => 'alternate_mobile_number', 'label' => 'Second mobile number', 'text' => true],
                 ['key' => 'email',             'label' => 'Email'],
                 ['key' => 'project',           'label' => 'Project'],
                 ['key' => 'stage',             'label' => 'Stage'],
@@ -304,7 +305,7 @@ class DataExporter
     {
         $query = Lead::visibleTo($user)
             ->select([
-                'id', 'first_name', 'middle_name', 'last_name', 'mobile_number',
+                'id', 'first_name', 'middle_name', 'last_name', 'mobile_number', 'alternate_mobile_number',
                 'email', 'project_id', 'stage', 'source', 'assigned_to', 'assigned_role',
                 'broker_name', 'channel_partner_id', 'created_at', 'updated_at', 'reason',
             ])
@@ -899,6 +900,7 @@ class DataExporter
             'first_name' => (string) $model->first_name,
             'last_name' => (string) $model->last_name,
             'mobile_number' => (string) ($lead->mobile_number ?? ''),
+            'alternate_mobile_number' => (string) ($lead->alternate_mobile_number ?? ''),
             'email' => (string) ($lead->email ?? ''),
             'project' => (string) ($lead->project?->name ?? ''),
             'stage' => CrmTaxonomy::stageLabel($lead->stage),

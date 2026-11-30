@@ -25,7 +25,7 @@ const emit = defineEmits(['close'])
  */
 const blank = {
   first_name: '', middle_name: '', last_name: '',
-  mobile_number: '', email: '',
+  mobile_number: '', alternate_mobile_number: '', email: '',
   project_id: '', source: 'walk_in',
   /*
    | `broker_name` is NOT here any more, and it is not sent.
@@ -401,6 +401,9 @@ const submit = () => {
           <p class="mt-1">{{ duplicate.detail }}</p>
         </div>
       </FormField>
+      <FormField label="Second mobile number (optional)" :error="form.errors.alternate_mobile_number">
+        <input v-model="form.alternate_mobile_number" type="text" maxlength="10" inputmode="numeric" />
+      </FormField>
       <FormField label="Email" :error="form.errors.email" :hint="lockedHint">
         <input v-model="form.email" type="email" :disabled="coreFieldsLocked" />
       </FormField>
@@ -480,7 +483,7 @@ const submit = () => {
       <div class="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Requirements</div>
 
       <FormField label="Type of residence" :error="form.errors.residence_types">
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Type of residence">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Type of residence">
           <label v-for="(label, key) in options.residenceTypes" :key="key" class="flex items-center gap-2 text-sm">
             <input v-model="form.residence_types" type="checkbox" :value="key" class="h-4 w-4 flex-none" />
             {{ label }}
