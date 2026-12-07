@@ -484,12 +484,9 @@ class ChannelPartnerTest extends TestCase
         $this->assertSame('Ravi Kumar — Shreeji Realty', $rows[$broker->id]['label']);
         $this->assertSame(1, $rows[$broker->id]['total']);
         $this->assertSame(1, $rows[$broker->id]['booked']);
-        $this->assertSame(100.0, $rows[$broker->id]['conversion']);
 
         $this->assertSame(1, $rows[$firm->id]['total'], 'the lead that came through the firm itself');
-        // a real denominator with nothing on top of it: 0% is the answer here,
-        // and the dash is reserved for the group with no leads to divide by
-        $this->assertSame(0.0, $rows[$firm->id]['conversion']);
+        $this->assertSame(0, $rows[$firm->id]['booked']);
 
         $this->assertSame(
             2,

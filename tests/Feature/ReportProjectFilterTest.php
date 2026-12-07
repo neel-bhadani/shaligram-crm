@@ -200,32 +200,34 @@ class ReportProjectFilterTest extends TestCase
 
     /* ---------------- columns ---------------- */
 
-    public function test_no_phone_and_no_contact_are_gone_and_conversion_is_unchanged(): void
+    public function test_no_phone_no_contact_and_conversion_are_gone_and_the_counts_are_unchanged(): void
     {
         $a = $this->lead($this->alpha, now()->subDay(), ['source' => 'broker', 'mobile_number' => null, 'email' => null]);
         $this->lead($this->alpha, now()->subDay(), ['source' => 'broker']);
+        $this->history($a, 'site_visit_done', now()->subDay());
         $this->history($a, 'booking_done', now());
-        // a booking off an older lead takes conversion above 100%
+        // a booking off an older lead: counted in Bookings, not in Leads
         $old = $this->lead($this->alpha, now()->subDays(90), ['source' => 'facebook']);
         $this->history($old, 'booking_done', now());
-        $this->lead($this->alpha, now()->subDay(), ['source' => 'facebook']);
-        $this->history($this->lead($this->alpha, now()->subDays(90), ['source' => 'facebook']), 'booking_done', now());
+        $this->history($this->lead($this->alpha, now()->subDay(), ['source' => 'facebook']), 'lost', now());
 
-        foreach (['source', 'floor'] as $group) {
+        foreach (['source', 'stage', 'project', 'channel_partner', 'floor'] as $group) {
             $props = $this->page(['group' => $group]);
 
             foreach ([...$props['rows'], $props['totals']] as $figures) {
-                $this->assertArrayNotHasKey('no_phone', $figures);
-                $this->assertArrayNotHasKey('no_contact', $figures);
+                foreach (['no_phone', 'no_contact', 'conversion'] as $gone) {
+                    $this->assertArrayNotHasKey($gone, $figures, "$gone must not be sent when grouped by $group");
+                }
             }
         }
 
         $props = $this->page(['group' => 'source']);
         $rows = collect($props['rows'])->keyBy('key');
 
-        $this->assertEquals(50.0, $rows['broker']['conversion']);
-        $this->assertEquals(200.0, $rows['facebook']['conversion'], 'not clamped');
-        $this->assertEquals(100.0, $props['totals']['conversion']);
+        $this->assertSame(['total' => 2, 'visits' => 1, 'booked' => 1, 'lost' => 0], $this->figures($rows['broker']));
+        $this->assertSame(['total' => 1, 'visits' => 0, 'booked' => 1, 'lost' => 1], $this->figures($rows['facebook']));
+        $this->assertSame(['total' => 3, 'visits' => 1, 'booked' => 2, 'lost' => 1], $this->figures($props['totals']));
+        $this->assertEquals(66.7, $rows['broker']['share'], 'the share column is untouched');
     }
 
     /* ---------------- by channel partner ---------------- */

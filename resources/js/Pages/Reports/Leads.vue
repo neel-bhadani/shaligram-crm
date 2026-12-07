@@ -18,8 +18,7 @@
  |
  | A booking is counted on the day it happened, so a lead that came in months
  | ago and booked this week is in the Bookings column and not in the Leads one.
- | That is the whole reason the two are not the same query, and it is why the
- | conversion column has a note under it saying what it divides by.
+ | That is the whole reason the two are not the same query.
  */
 import { computed } from 'vue'
 
@@ -95,11 +94,6 @@ const kpis = computed(() => [
   { v: props.totals.total, l: 'Leads', d: 'Created in the selected period' },
   { v: props.totals.visits, l: 'Site visits', d: 'Visited in the selected period' },
   { v: props.totals.booked, l: 'Bookings', tone: 'good', d: 'Booked in the selected period' },
-  {
-    v: props.totals.conversion, unit: '%', l: 'Conversion',
-    tone: props.totals.conversion === null ? null : 'good',
-    d: 'Bookings ÷ leads, both in the period',
-  },
 ])
 
 const columns = computed(() => [
@@ -109,10 +103,6 @@ const columns = computed(() => [
   { key: 'visits', label: 'Site visits', type: 'number', note: 'Visited in the period, counted once per lead' },
   { key: 'booked', label: 'Bookings', type: 'number', note: 'Booked in the period, counted once per lead' },
   { key: 'lost', label: 'Lost', type: 'number', note: 'Closed without booking in the period' },
-  {
-    key: 'conversion', label: 'Conversion %', type: 'percent',
-    note: 'Bookings in the period ÷ leads created in the period. Can exceed 100% when bookings come from leads created earlier.',
-  },
 ])
 </script>
 
@@ -160,8 +150,7 @@ const columns = computed(() => [
     <p class="mt-3 text-xs leading-relaxed text-slate-400">
       Site visits, bookings and lost count what happened between these dates, once per lead,
       from the follow-up history — so a lead that arrived earlier and booked this week is in
-      Bookings without being in Leads. Conversion divides the two, and can read above 100% for
-      a group whose bookings came off older leads.<template v-if="!multi"> Click any row to open the leads behind it.</template>
+      Bookings without being in Leads.<template v-if="!multi"> Click any row to open the leads behind it.</template>
     </p>
   </AppLayout>
 </template>

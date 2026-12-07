@@ -113,7 +113,6 @@ class ReportByRequirementsTest extends TestCase
                 $this->assertSame(0, $row[$figure]);
             }
 
-            $this->assertNull($row['conversion'], 'nothing to divide by is a dash, never 0%');
             $this->assertNull($row['share']);
         }
     }
@@ -157,12 +156,10 @@ class ReportByRequirementsTest extends TestCase
 
         $this->assertSame(6, array_sum(array_column($report['rows'], 'total')), 'the rows overlap');
         $this->assertSame(['total' => 4, 'visits' => 1, 'booked' => 1, 'lost' => 0], $this->figures($report['totals']));
-        $this->assertEquals(25, $report['totals']['conversion']);
         $this->assertEquals(100, $report['totals']['share']);
 
         $row = $report['rows'][$keys[0]];
         $this->assertEquals(50, $row['share'], 'two of the four leads');
-        $this->assertEquals(50, $row['conversion'], 'one booking over its two leads');
     }
 
     /** The totals are the same leads any other grouping counts over the range. */
@@ -226,7 +223,6 @@ class ReportByRequirementsTest extends TestCase
 
         $this->assertSame(0, $report['rows'][$keys[0]]['total']);
         $this->assertSame(['total' => 0, 'visits' => 0, 'booked' => 0, 'lost' => 0], $this->figures($report['totals']));
-        $this->assertNull($report['totals']['conversion']);
     }
 
     /* ---------------- helpers ---------------- */

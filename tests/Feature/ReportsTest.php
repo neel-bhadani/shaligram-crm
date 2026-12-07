@@ -62,10 +62,6 @@ class ReportsTest extends TestCase
 
         $this->assertSame(0, $rows['broker']['total'], 'the lead arrived before the range');
         $this->assertSame(1, $rows['broker']['booked'], 'but the booking happened inside it');
-        $this->assertNull(
-            $rows['broker']['conversion'],
-            'no leads in range is nothing to divide by, which is a dash and never 0%',
-        );
     }
 
     public function test_history_counts_a_lead_once_however_many_rows_it_has(): void
@@ -89,7 +85,6 @@ class ReportsTest extends TestCase
 
         $this->assertSame(1, $rows['referral']['total']);
         $this->assertSame(0, $rows['referral']['booked']);
-        $this->assertSame(0.0, $rows['referral']['conversion'], 'a real zero, not a dash');
     }
 
     public function test_a_pending_row_is_not_history_however_its_stage_reads(): void

@@ -39,8 +39,7 @@ use Inertia\Inertia;
  *   - INTAKE is `leads.created_at` in the range. Never inferred from history.
  *
  * They are different populations measured over the same window, which is why
- * they are two queries here rather than one clever one — and why the
- * conversion column has to say out loud what it divides by. See leadRows().
+ * they are two queries here rather than one clever one. See leadRows().
  */
 class ReportController extends Controller
 {
@@ -189,34 +188,14 @@ class ReportController extends Controller
         return collect($groups)->map(function (array $group) use ($totals, $byStage, $sumTotal) {
             $key = $group['key'];
             $total = $totals[$key] ?? 0;
-            $booked = $byStage[$key]['booking_done'] ?? 0;
 
             return [
                 'key' => $key,
                 'label' => $group['label'],
                 'total' => $total,
                 'visits' => $byStage[$key]['site_visit_done'] ?? 0,
-                'booked' => $booked,
+                'booked' => $byStage[$key]['booking_done'] ?? 0,
                 'lost' => $byStage[$key]['lost'] ?? 0,
-                /*
-                 | Bookings in the range over leads created in the range, which
-                 | is what the brief asked for and what makes "conversion by
-                 | source" answer "is this channel worth the money".
-                 |
-                 | The two are different populations, so a group whose bookings
-                 | came off leads that arrived before the window can read above
-                 | 100%. It is not clamped: a silent 100% would hide the very
-                 | thing worth noticing, and the column note on the page says
-                 | what the ratio is over. The dashboard's headline conversion
-                 | card asks a narrower question — of the leads created in this
-                 | range, how many have booked since — and the two are not
-                 | expected to agree.
-                 |
-                 | null, never 0, when there is nothing to divide by. The page
-                 | prints an em dash: no leads is not the same answer as no
-                 | conversions.
-                 */
-                'conversion' => $total > 0 ? round($booked / $total * 100, 1) : null,
                 // this group's share of the leads that came in during the range
                 'share' => $sumTotal > 0 ? round($total / $sumTotal * 100, 1) : null,
                 // an Unassigned row has no user id to hand the Leads page
@@ -240,16 +219,11 @@ class ReportController extends Controller
      */
     private function leadTotals(array $rows): array
     {
-        $total = array_sum(array_column($rows, 'total'));
-        $booked = array_sum(array_column($rows, 'booked'));
-
         return [
-            'total' => $total,
+            'total' => array_sum(array_column($rows, 'total')),
             'visits' => array_sum(array_column($rows, 'visits')),
             'booked' => array_sum(array_column($rows, 'booked')),
             'lost' => array_sum(array_column($rows, 'lost')),
-            // a dash when there is nothing to divide by. Never 0%.
-            'conversion' => $total > 0 ? round($booked / $total * 100, 1) : null,
         ];
     }
 
@@ -385,11 +359,11 @@ class ReportController extends Controller
     }
 
     /**
-     * Intake, history and conversion for one set of leads, counted exactly as
+     * Intake and history for one set of leads, counted exactly as
      * leadRows() counts each of its groups.
      *
      * @param  callable(): Builder  $scope
-     * @return array{total: int, visits: int, booked: int, lost: int, conversion: ?float}
+     * @return array{total: int, visits: int, booked: int, lost: int}
      */
     private function leadCounts(callable $scope, Carbon $from, Carbon $to): array
     {
@@ -405,15 +379,11 @@ class ReportController extends Controller
             ->groupBy('todos.outcome_stage')
             ->pluck('total', 'os');
 
-        $booked = (int) ($events['booking_done'] ?? 0);
-
         return [
             'total' => $total,
             'visits' => (int) ($events['site_visit_done'] ?? 0),
-            'booked' => $booked,
+            'booked' => (int) ($events['booking_done'] ?? 0),
             'lost' => (int) ($events['lost'] ?? 0),
-            // a dash when there is nothing to divide by. Never 0%.
-            'conversion' => $total > 0 ? round($booked / $total * 100, 1) : null,
         ];
     }
 
