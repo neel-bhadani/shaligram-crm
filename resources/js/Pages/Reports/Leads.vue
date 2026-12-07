@@ -96,6 +96,7 @@ const kpis = computed(() => [
   { v: props.totals.total, l: 'Leads', d: 'Created in the selected period' },
   { v: props.totals.visits, l: 'Site visits', d: 'Visited in the selected period' },
   { v: props.totals.booked, l: 'Bookings', tone: 'good', d: 'Booked in the selected period' },
+  { v: props.totals.lost, l: 'Lost', tone: 'bad', d: 'Closed without booking in the period' },
 ])
 
 const columns = computed(() => [
