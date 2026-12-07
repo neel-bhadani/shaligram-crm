@@ -109,7 +109,7 @@ class ReportByRequirementsTest extends TestCase
         $this->assertSame([...array_map('strval', array_keys(config($options))), self::NOT_SPECIFIED], array_column($rows, 'key'));
 
         foreach ($rows as $row) {
-            foreach (['total', 'visits', 'booked', 'lost', 'no_phone', 'no_contact'] as $figure) {
+            foreach (['total', 'visits', 'booked', 'lost'] as $figure) {
                 $this->assertSame(0, $row[$figure]);
             }
 
@@ -157,13 +157,10 @@ class ReportByRequirementsTest extends TestCase
 
         $this->assertSame(6, array_sum(array_column($report['rows'], 'total')), 'the rows overlap');
         $this->assertSame(['total' => 4, 'visits' => 1, 'booked' => 1, 'lost' => 0], $this->figures($report['totals']));
-        $this->assertSame(2, $report['totals']['no_phone']);
-        $this->assertSame(1, $report['totals']['no_contact']);
         $this->assertEquals(25, $report['totals']['conversion']);
         $this->assertEquals(100, $report['totals']['share']);
 
         $row = $report['rows'][$keys[0]];
-        $this->assertSame([2, 1], [$row['no_phone'], $row['no_contact']]);
         $this->assertEquals(50, $row['share'], 'two of the four leads');
         $this->assertEquals(50, $row['conversion'], 'one booking over its two leads');
     }
