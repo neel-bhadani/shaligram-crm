@@ -15,6 +15,9 @@
  | grouping in the menu — filtering by source while grouped by source is a
  | one-row report — so stacking them on top turned every report into an ad-hoc
  | query builder rather than the one thing it is named after.
+ |
+ | The one exception is the leads report's project filter, which comes in
+ | through the default slot.
  */
 import DateRangePicker from '@/Components/DateRangePicker.vue'
 
@@ -33,6 +36,8 @@ const emit = defineEmits(['select', 'clear'])
     <span class="text-xs font-semibold text-slate-500">Dates</span>
 
     <DateRangePicker :range="range" :presets="presets" @select="emit('select', $event)" />
+
+    <slot />
 
     <button class="btn-ghost w-full md:w-auto" @click="emit('clear')">Clear</button>
   </div>

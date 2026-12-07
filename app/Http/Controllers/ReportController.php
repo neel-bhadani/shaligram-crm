@@ -39,8 +39,7 @@ use Inertia\Inertia;
  *   - INTAKE is `leads.created_at` in the range. Never inferred from history.
  *
  * They are different populations measured over the same window, which is why
- * they are two queries here rather than one clever one — and why the
- * conversion column has to say out loud what it divides by. See leadRows().
+ * they are two queries here rather than one clever one. See leadRows().
  */
 class ReportController extends Controller
 {
@@ -94,8 +93,13 @@ class ReportController extends Controller
          | scope comes along with it. A closure rather than a clone so the two
          | are the same query because they come from the same expression, not
          | because they look alike.
+         |
+         | The project filter narrows it here too, so intake, history and the
+         | totals are all the one project's — except on By project, which
+         | ignores it (see projectFilter()).
          */
-        $scope = fn () => Lead::visibleTo($user);
+        $scope = fn () => Lead::visibleTo($user)
+            ->when($this->projectFilter($filters), fn (Builder $q, int $id) => $q->where('leads.project_id', $id));
 
         // a lead can be in several rows of these, so they are counted apart
         $multi = (bool) config("crm.reports.lead_dimensions.$dimension.multi", false);
@@ -104,6 +108,10 @@ class ReportController extends Controller
         $rows = $multi
             ? $this->multiLeadRows($scope, $dimension, $from, $to, $multiTotals['total'])
             : $this->leadRows($scope, $dimension, $from, $to);
+
+        if ($dimension === 'channel_partner') {
+            $rows = $this->partnersWithLeads($rows);
+        }
 
         return Inertia::render('Reports/Leads', [
             'rows' => $rows,
@@ -134,22 +142,6 @@ class ReportController extends Controller
                 ->groupBy($column)
                 ->get(),
             fn ($row) => (int) $row->total,
-        );
-
-        /*
-         | The same intake, counting the leads that arrived unreachable: no
-         | phone, and no phone or email either. Paid-for clicks that produced
-         | nothing callable — per source and project, so the form or channel
-         | sending them can be found.
-         */
-        $gaps = $this->keyBy(
-            $scope()
-                ->whereBetween('created_at', [$from, $to])
-                ->whereNull('mobile_number')
-                ->selectRaw("$column as g, count(*) as no_phone, sum(case when email is null or email = '' then 1 else 0 end) as no_contact")
-                ->groupBy($column)
-                ->get(),
-            fn ($row) => ['no_phone' => (int) $row->no_phone, 'no_contact' => (int) $row->no_contact],
         );
 
         /*
@@ -193,39 +185,17 @@ class ReportController extends Controller
         $groups = $this->leadGroups($dimension, array_merge(array_keys($totals), array_keys($byStage)));
         $sumTotal = array_sum($totals);
 
-        return collect($groups)->map(function (array $group) use ($totals, $byStage, $gaps, $sumTotal) {
+        return collect($groups)->map(function (array $group) use ($totals, $byStage, $sumTotal) {
             $key = $group['key'];
             $total = $totals[$key] ?? 0;
-            $booked = $byStage[$key]['booking_done'] ?? 0;
 
             return [
                 'key' => $key,
                 'label' => $group['label'],
                 'total' => $total,
                 'visits' => $byStage[$key]['site_visit_done'] ?? 0,
-                'booked' => $booked,
+                'booked' => $byStage[$key]['booking_done'] ?? 0,
                 'lost' => $byStage[$key]['lost'] ?? 0,
-                'no_phone' => $gaps[$key]['no_phone'] ?? 0,
-                'no_contact' => $gaps[$key]['no_contact'] ?? 0,
-                /*
-                 | Bookings in the range over leads created in the range, which
-                 | is what the brief asked for and what makes "conversion by
-                 | source" answer "is this channel worth the money".
-                 |
-                 | The two are different populations, so a group whose bookings
-                 | came off leads that arrived before the window can read above
-                 | 100%. It is not clamped: a silent 100% would hide the very
-                 | thing worth noticing, and the column note on the page says
-                 | what the ratio is over. The dashboard's headline conversion
-                 | card asks a narrower question — of the leads created in this
-                 | range, how many have booked since — and the two are not
-                 | expected to agree.
-                 |
-                 | null, never 0, when there is nothing to divide by. The page
-                 | prints an em dash: no leads is not the same answer as no
-                 | conversions.
-                 */
-                'conversion' => $total > 0 ? round($booked / $total * 100, 1) : null,
                 // this group's share of the leads that came in during the range
                 'share' => $sumTotal > 0 ? round($total / $sumTotal * 100, 1) : null,
                 // an Unassigned row has no user id to hand the Leads page
@@ -249,19 +219,33 @@ class ReportController extends Controller
      */
     private function leadTotals(array $rows): array
     {
-        $total = array_sum(array_column($rows, 'total'));
-        $booked = array_sum(array_column($rows, 'booked'));
-
         return [
-            'total' => $total,
+            'total' => array_sum(array_column($rows, 'total')),
             'visits' => array_sum(array_column($rows, 'visits')),
             'booked' => array_sum(array_column($rows, 'booked')),
             'lost' => array_sum(array_column($rows, 'lost')),
-            'no_phone' => array_sum(array_column($rows, 'no_phone')),
-            'no_contact' => array_sum(array_column($rows, 'no_contact')),
-            // a dash when there is nothing to divide by. Never 0%.
-            'conversion' => $total > 0 ? round($booked / $total * 100, 1) : null,
         ];
+    }
+
+    /**
+     * The channel-partner rows with anything in them: brokers by leads, most
+     * first, and "No channel partner" last.
+     *
+     * The roster runs to hundreds of names and almost all of them are zero in
+     * any one period, so this grouping alone drops the all-zero rows instead
+     * of zero-filling. Only rows with nothing in them go, so the totals summed
+     * from what is left are the totals the full list would have given.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function partnersWithLeads(array $rows): array
+    {
+        [$none, $partners] = collect($rows)
+            ->filter(fn (array $row) => $row['total'] + $row['visits'] + $row['booked'] + $row['lost'] > 0)
+            ->partition(fn (array $row) => $row['key'] === self::NO_GROUP);
+
+        return $partners->sortByDesc('total')->concat($none)->values()->all();
     }
 
     /**
@@ -375,22 +359,17 @@ class ReportController extends Controller
     }
 
     /**
-     * Intake, history and conversion for one set of leads, counted exactly as
+     * Intake and history for one set of leads, counted exactly as
      * leadRows() counts each of its groups.
      *
      * @param  callable(): Builder  $scope
-     * @return array{total: int, visits: int, booked: int, lost: int, no_phone: int, no_contact: int, conversion: ?float}
+     * @return array{total: int, visits: int, booked: int, lost: int}
      */
     private function leadCounts(callable $scope, Carbon $from, Carbon $to): array
     {
         $intake = fn () => $scope()->whereBetween('created_at', [$from, $to]);
 
         $total = $intake()->count();
-
-        $gaps = $intake()
-            ->whereNull('mobile_number')
-            ->selectRaw("count(*) as no_phone, sum(case when email is null or email = '' then 1 else 0 end) as no_contact")
-            ->first();
 
         $events = Todo::query()
             ->joinSub($scope()->select(['leads.id']), 'l', 'l.id', '=', 'todos.lead_id')
@@ -400,17 +379,11 @@ class ReportController extends Controller
             ->groupBy('todos.outcome_stage')
             ->pluck('total', 'os');
 
-        $booked = (int) ($events['booking_done'] ?? 0);
-
         return [
             'total' => $total,
             'visits' => (int) ($events['site_visit_done'] ?? 0),
-            'booked' => $booked,
+            'booked' => (int) ($events['booking_done'] ?? 0),
             'lost' => (int) ($events['lost'] ?? 0),
-            'no_phone' => (int) $gaps->no_phone,
-            'no_contact' => (int) $gaps->no_contact,
-            // a dash when there is nothing to divide by. Never 0%.
-            'conversion' => $total > 0 ? round($booked / $total * 100, 1) : null,
         ];
     }
 
@@ -921,16 +894,19 @@ class ReportController extends Controller
     /**
      * Everything the two pages render, and nothing else.
      *
-     * The project, source and assigned-to filters are gone, and their option
-     * lists went with them — a payload that still shipped every project and
-     * every user to a page with no control to put them in is the kind of dead
-     * weight that outlives the reason for it. `stageColors` stays because the
-     * chart reads it when the grouping is stage, so a stage is the colour it is
-     * everywhere else in the app.
+     * The source and assigned-to filters are gone, and their option lists went
+     * with them — a payload that still shipped every user to a page with no
+     * control to put them in is the kind of dead weight that outlives the
+     * reason for it. The project filter is back on the leads report only, so
+     * `projects` (id and name) ships there and nowhere else. `stageColors`
+     * stays because the chart reads it when the grouping is stage, so a stage
+     * is the colour it is everywhere else in the app.
      */
     private function options($user, string $report): array
     {
-        return [
+        $projects = $report === 'leads' ? ['projects' => $this->reportProjects($user)] : [];
+
+        return $projects + [
             'dimensions' => $this->dimensions($report, $user),
             'statuses' => collect(config('crm.reports.follow_up_statuses'))
                 ->map(fn ($s) => $s['label'])->all(),
@@ -938,6 +914,42 @@ class ReportController extends Controller
             'today' => today()->toDateString(),
             'stageColors' => CrmTaxonomy::stageColors(),
         ];
+    }
+
+    /**
+     * The active projects this user may narrow the leads report to — the same
+     * list the Leads page and the lead form offer: a salesperson without
+     * `see_all_leads` gets the projects they are tied to, everybody else every
+     * active project. scopeVisibleTo still decides which leads are counted.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    private function reportProjects(User $user): array
+    {
+        $query = $user->isSalesperson() && ! $user->can_('see_all_leads')
+            ? $user->projects()
+            : Project::query();
+
+        return $query->active()
+            ->orderBy('projects.name')
+            ->get(['projects.id', 'projects.name'])
+            ->map(fn (Project $p) => ['id' => $p->id, 'name' => $p->name])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The project the leads report is narrowed to, or null for all of them.
+     * By project ignores it: one project's row out of a by-project table is
+     * not a report.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    private function projectFilter(array $filters): ?int
+    {
+        return $filters['group'] !== 'project' && isset($filters['project'])
+            ? (int) $filters['project']
+            : null;
     }
 
     /* ---------------- filters ---------------- */
@@ -956,6 +968,8 @@ class ReportController extends Controller
             'reports.leads',
             [
                 'group' => ['sometimes', 'string', Rule::in(array_keys($this->dimensions('leads', $user)))],
+                // an archived, hidden or made-up id is dropped, which is all projects
+                'project' => ['sometimes', Rule::in(array_column($this->reportProjects($user), 'id'))],
             ] + $this->dateRangeRules(),
             ['group' => 'source', 'range' => config('crm.reports.default_range')],
             fn (array $state) => $this->sanitiseDates($state),

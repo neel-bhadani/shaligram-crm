@@ -302,8 +302,7 @@ class ChannelPartnerMergeTest extends TestCase
 
         $this->assertSame(2, $after[$target->id]['total']);
         $this->assertSame(2, $after[$target->id]['booked']);
-        $this->assertSame(0, $after[$source->id]['total'], 'the emptied row stays, marked removed');
-        $this->assertSame('Shreeji (removed)', $after[$source->id]['label']);
+        $this->assertArrayNotHasKey($source->id, $after, 'the emptied row has nothing left to show');
     }
 
     /* ---------------- helpers ---------------- */

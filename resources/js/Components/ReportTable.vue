@@ -31,6 +31,11 @@ const props = defineProps({
    | cannot be summed. Without it the footer sums the rows, as it always has.
    */
   totals: { type: Object, default: null },
+  /*
+   | false: the rows stay in the order sent and the headers are plain labels —
+   | no arrows, nothing to click. For groupings whose order is a setting.
+   */
+  sortable: { type: Boolean, default: true },
 })
 
 const key = ref(props.sort)
@@ -57,6 +62,8 @@ const toggle = column => {
  | underneath a run of em dashes.
  */
 const sorted = computed(() => {
+  if (!props.sortable) return props.rows
+
   const rows = [...props.rows]
   const sign = dir.value === 'asc' ? 1 : -1
 
@@ -101,8 +108,9 @@ const totalOf = column => {
           <th v-for="c in columns" :key="c.key"
               class="px-4 py-2.5 font-semibold"
               :class="numeric(c) ? 'text-right' : 'text-left'"
-              :aria-sort="key === c.key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'">
-            <button class="inline-flex items-center gap-1 hover:text-slate-800"
+              :aria-sort="!sortable ? undefined : key === c.key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'">
+            <span v-if="!sortable" :title="c.note || undefined">{{ c.label }}</span>
+            <button v-else class="inline-flex items-center gap-1 hover:text-slate-800"
                     :title="c.note || `Sort by ${c.label}`"
                     @click="toggle(c)">
               {{ c.label }}
@@ -155,7 +163,7 @@ const totalOf = column => {
 
     <!-- mobile: the same rows as cards, the same order the sort put them in -->
     <div class="divide-y divide-slate-100 lg:hidden">
-      <div class="flex flex-wrap gap-x-3 gap-y-1 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
+      <div v-if="sortable" class="flex flex-wrap gap-x-3 gap-y-1 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
         <span class="font-semibold">Sort by</span>
         <button v-for="c in columns" :key="c.key"
                 class="font-medium" :class="key === c.key ? 'text-teal-700' : 'hover:text-slate-700'"

@@ -484,12 +484,9 @@ class ChannelPartnerTest extends TestCase
         $this->assertSame('Ravi Kumar — Shreeji Realty', $rows[$broker->id]['label']);
         $this->assertSame(1, $rows[$broker->id]['total']);
         $this->assertSame(1, $rows[$broker->id]['booked']);
-        $this->assertSame(100.0, $rows[$broker->id]['conversion']);
 
         $this->assertSame(1, $rows[$firm->id]['total'], 'the lead that came through the firm itself');
-        // a real denominator with nothing on top of it: 0% is the answer here,
-        // and the dash is reserved for the group with no leads to divide by
-        $this->assertSame(0.0, $rows[$firm->id]['conversion']);
+        $this->assertSame(0, $rows[$firm->id]['booked']);
 
         $this->assertSame(
             2,
@@ -500,16 +497,13 @@ class ChannelPartnerTest extends TestCase
         $this->assertFalse($rows['__none__']['drillable'], 'there is no id to hand the Leads page');
     }
 
-    public function test_a_group_with_no_leads_reads_a_dash_and_never_zero_percent(): void
+    public function test_a_partner_with_no_leads_is_not_listed(): void
     {
         $this->partner('broker', 'Ravi Kumar');
 
         $rows = $this->reportRows('channel_partner');
-        $row  = collect($rows)->firstWhere('label', 'Ravi Kumar');
 
-        $this->assertSame(0, $row['total']);
-        $this->assertNull($row['conversion'], 'no leads is nothing to divide by');
-        $this->assertNull($row['share']);
+        $this->assertNull(collect($rows)->firstWhere('label', 'Ravi Kumar'), 'an all-zero partner row is dropped');
     }
 
     public function test_a_soft_deleted_partner_keeps_its_row_marked_removed(): void
