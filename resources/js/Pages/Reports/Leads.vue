@@ -51,6 +51,8 @@ const { selectRange, set, clear } = useReportFilters(route('reports.leads'), () 
 // By project ignores the project filter, so it does not offer it either
 const byProject = computed(() => props.filters.group === 'project')
 const byPartner = computed(() => props.filters.group === 'channel_partner')
+// stages and sources keep the Stages & Sources page's order: no re-sorting
+const settingsOrder = computed(() => ['stage', 'source'].includes(props.filters.group))
 const selectProject = event => set({ project: event.target.value })
 
 // only "No channel partner" (or nothing) left: no broker brought a lead
@@ -142,9 +144,13 @@ const columns = computed(() => [
     <p v-if="noPartnerLeads" class="card mb-3 p-6 text-center text-sm text-slate-500" role="status">
       No channel partner brought leads in this period.
     </p>
-    <!-- channel partners arrive ordered, with "No channel partner" last -->
+    <!--
+      channel partners arrive ordered, with "No channel partner" last; stages
+      and sources arrive in the settings order and cannot be re-sorted
+    -->
     <ReportTable v-if="rows.length" :rows="rows" :columns="columns" :href="href"
-                 :sort="multi || byPartner ? '' : 'total'"
+                 :sort="multi || byPartner || settingsOrder ? '' : 'total'"
+                 :sortable="!settingsOrder"
                  :totals="multi ? totals : null" />
 
     <p class="mt-3 text-xs leading-relaxed text-slate-400">
