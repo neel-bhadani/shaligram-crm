@@ -292,7 +292,8 @@ const misroutedTitle = 'Past the site visit, but new leads here go to a telecall
         </template>
       </p>
 
-      <table class="hidden w-full text-sm lg:table">
+      <div class="hidden overflow-x-auto lg:block">
+      <table class="w-full text-sm">
         <thead>
           <tr class="bg-slate-50 text-left text-xs text-slate-500">
             <th class="w-10 px-2 py-2.5"></th>
@@ -398,6 +399,7 @@ const misroutedTitle = 'Past the site visit, but new leads here go to a telecall
           </tr>
         </tbody>
       </table>
+      </div>
 
       <!-- phones and tablets: the same rows as cards, arrows only, no drag -->
       <div class="divide-y divide-slate-100 lg:hidden">

@@ -130,7 +130,7 @@ const unmappedForms = computed(() =>
       <div v-for="card in cards" :key="card.provider"
            class="card flex flex-col p-4" :class="card.built ? '' : 'opacity-70'">
 
-        <div class="mb-2 flex items-start justify-between gap-2">
+        <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
           <h3 class="text-sm font-semibold text-slate-900">{{ card.name }}</h3>
           <span class="flex-none rounded-full px-2 py-0.5 text-[11px] font-semibold"
                 :class="status(card).class">
@@ -209,7 +209,8 @@ const unmappedForms = computed(() =>
       </div>
 
       <!-- table on desktop, cards on mobile: the same pattern as the other pages -->
-      <table v-else class="hidden w-full text-sm lg:table">
+      <div v-else class="hidden overflow-x-auto lg:block">
+      <table class="w-full text-sm">
         <thead>
           <tr class="bg-slate-50 text-left text-xs text-slate-500">
             <th class="px-4 py-2.5 font-semibold">When</th>
@@ -242,6 +243,7 @@ const unmappedForms = computed(() =>
           </tr>
         </tbody>
       </table>
+      </div>
 
       <div v-if="events.length" class="divide-y divide-slate-100 lg:hidden">
         <div v-for="e in events" :key="e.id" class="px-4 py-3">

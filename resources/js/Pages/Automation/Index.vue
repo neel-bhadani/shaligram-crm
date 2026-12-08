@@ -738,6 +738,7 @@ const whenShort = iso => iso
       </p>
 
       <div class="card overflow-hidden">
+        <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
           <thead class="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
             <tr>
@@ -785,6 +786,7 @@ const whenShort = iso => iso
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
 
       <p class="mt-3 text-[11px] text-slate-400">
@@ -1356,7 +1358,8 @@ const whenShort = iso => iso
 
       <div v-else class="card overflow-hidden">
         <!-- table on desktop, cards on mobile: the same pattern as the other pages -->
-        <table class="hidden w-full text-left text-xs lg:table">
+        <div class="hidden overflow-x-auto lg:block">
+        <table class="w-full text-left text-xs">
           <thead class="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
             <tr>
               <th class="px-4 py-2.5 font-semibold">When</th>
@@ -1385,6 +1388,7 @@ const whenShort = iso => iso
             </tr>
           </tbody>
         </table>
+        </div>
 
         <div class="divide-y divide-slate-100 lg:hidden">
           <div v-for="log in activity" :key="log.id" class="px-4 py-3"

@@ -340,7 +340,7 @@ const hasFilters = computed(() => Boolean(f.status || f.assigned_to || f.project
               opens the day panel for the exact list and counts.
             -->
             <div v-if="cell.events.length"
-                 class="mt-1 flex items-center gap-0.5 md:hidden"
+                 class="mt-1 flex flex-wrap items-center gap-0.5 md:hidden"
                  @click="openDay(cell)">
               <span v-for="e in cell.events.slice(0, 4)" :key="e.id"
                     class="h-1.5 w-1.5 shrink-0 rounded-full" :class="DOT_CLASS[e.state] ?? DOT_CLASS.upcoming" />

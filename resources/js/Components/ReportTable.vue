@@ -102,7 +102,8 @@ const totalOf = column => {
 <template>
   <div class="card overflow-hidden">
     <!-- desktop -->
-    <table class="hidden w-full text-sm lg:table">
+    <div class="hidden overflow-x-auto lg:block">
+    <table class="w-full text-sm">
       <thead>
         <tr class="bg-slate-50 text-left text-xs text-slate-500">
           <th v-for="c in columns" :key="c.key"
@@ -160,6 +161,7 @@ const totalOf = column => {
         </tr>
       </tfoot>
     </table>
+    </div>
 
     <!-- mobile: the same rows as cards, the same order the sort put them in -->
     <div class="divide-y divide-slate-100 lg:hidden">

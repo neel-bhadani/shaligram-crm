@@ -166,7 +166,12 @@ const config = computed(() => shape.value === 'bar'
 </script>
 
 <template>
-  <div ref="card" class="relative">
+  <!--
+    The title and note keep clear of the toggle: they get a right padding the
+    width of it, so a long title truncates (with its tooltip) and a note wraps
+    before reaching the buttons instead of running underneath them.
+  -->
+  <div ref="card" class="relative" :class="barOnly ? '' : '[&_h3]:pr-[7.5rem] [&_h3~p]:pr-[7.5rem]'">
     <!--
       The toggle sits over ChartCard's header rather than inside it. ChartCard
       takes no slot and no styling argument on purpose — that is what keeps

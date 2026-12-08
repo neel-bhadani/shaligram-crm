@@ -279,4 +279,37 @@
         width: 0;
         height: 0;
     }
+
+    /*
+     | A list inside a fixed-height card that grows with configuration — the
+     | dashboard funnel gets a band per stage, and admins can add stages.
+     |
+     | Two hints that there is more: a thin scrollbar that is always drawn, and
+     | a soft shade along the bottom edge. The shade is pure CSS: a `scroll`
+     | layer pinned to the box and a white `local` layer that travels with the
+     | content and covers it once the end of the list reaches the bottom, so it
+     | only shows while something is still hidden below. The card is white,
+     | so the cover is too.
+     */
+    .card-scroll {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+        background:
+            linear-gradient(to top, #fff 40%, rgba(255, 255, 255, 0)) 0 100% / 100% 28px no-repeat local,
+            linear-gradient(to top, rgba(15, 23, 42, 0.10), rgba(15, 23, 42, 0)) 0 100% / 100% 14px no-repeat scroll,
+            #fff;
+    }
+
+    .card-scroll::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .card-scroll::-webkit-scrollbar-thumb {
+        background: rgba(100, 116, 139, 0.35);
+        border-radius: 999px;
+    }
+
+    .card-scroll::-webkit-scrollbar-track {
+        background: transparent;
+    }
 }

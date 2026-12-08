@@ -314,6 +314,33 @@ const STAGE_LABEL_COL = 148
 const STAGE_LABEL_COL_NARROW = 116
 
 /*
+ | How many stages the period chart can stand upright, and how tall row 2 gets
+ | when there are more.
+ |
+ | Nine angled names fit along the bottom of a half-width card; admins can add
+ | stages, and past nine the names start crowding into each other and getting
+ | cut off. Past that the chart lies down like the census beside it, where a
+ | name has a whole line to itself — and both cards grow together, a step at a
+ | time, so every stage keeps a readable row. The classes are written out in
+ | full so Tailwind can see them.
+ */
+const UPRIGHT_STAGES_MAX = 9
+
+const stageCount = computed(() => Math.max(
+  props.charts.stagesAllTime.bars.length,
+  props.charts.stagesInPeriod.bars.length,
+))
+
+const stageChartHeight = computed(() => {
+  const n = stageCount.value
+  if (n <= UPRIGHT_STAGES_MAX) return 'h-[248px]'
+  if (n <= 12) return 'h-[320px]'
+  if (n <= 16) return 'h-[400px]'
+  if (n <= 20) return 'h-[480px]'
+  return 'h-[600px]'
+})
+
+/*
  | Every lead, at the stage it stands at now. The date picker cannot move it.
  |
  | Horizontal, and now across the full width of the page: a bar has the whole
@@ -347,7 +374,8 @@ const allStagesChart = computed(() => {
         x: { grid, ticks: { ...tick, precision: 0 }, beginAtZero: true },
         y: {
           grid: { display: false },
-          ticks: tick,
+          // every stage keeps its label, however many an admin adds
+          ticks: { ...tick, autoSkip: false },
           afterFit: scale => {
             scale.width = Math.max(
               scale.width,
@@ -380,6 +408,42 @@ const allStagesChart = computed(() => {
  */
 const periodStagesChart = computed(() => {
   const rows = props.charts.stagesInPeriod.bars
+
+  if (rows.length > UPRIGHT_STAGES_MAX) {
+    return {
+      type: 'bar',
+      data: {
+        labels: rows.map(r => r.label),
+        datasets: [{
+          data: rows.map(r => r.value),
+          backgroundColor: rows.map(r => r.color),
+          borderRadius: 4, maxBarThickness: narrow.value ? 14 : 20,
+        }],
+      },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        onClick: (event, elements, chart) => {
+          const index = barIndex(event, chart, 'y')
+
+          if (index !== null) toggleCross('stage', rows[index]?.key)
+        },
+        scales: {
+          x: { grid, ticks: { ...tick, precision: 0 }, beginAtZero: true },
+          y: {
+            grid: { display: false },
+            ticks: { ...tick, autoSkip: false },
+            afterFit: scale => {
+              scale.width = Math.max(
+                scale.width,
+                narrow.value ? STAGE_LABEL_COL_NARROW : STAGE_LABEL_COL,
+              )
+            },
+          },
+        },
+      },
+    }
+  }
 
   return {
     type: 'bar',
@@ -746,7 +810,9 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
     <!--
       Row 1 — the six figures.
 
-      6 across from xl, 3 from lg, 2 from md, 1 below it. Those are the widths
+      6 across from 2xl, 3 from lg, 2 from md, 1 below it. Not 6 from xl: a
+      1280 window leaves each tile about 150px beside the sidebar, too narrow
+      for a four-digit figure and its chip. Those are the widths
       the CONTENT gets rather than the window: the sidebar takes 15rem from lg
       up, so a 1024 window leaves this grid about 728px and a 768 one about
       712px — nearly the same width for very different windows, which is why
@@ -756,7 +822,7 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
       surface with lines ruled through it; the tiles are what should be
       noticed, not the channels between them.
     -->
-    <div class="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div class="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
       <KpiTile
         v-for="k in kpis" :key="k.k"
         :label="k.l" :value="k.v" :note="k.d" :tone="k.tone" :flag="k.flag"
@@ -782,13 +848,13 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
       <ChartCard title="Where all enquiries stand"
                  :note="allStagesNote"
                  :config="allStagesChart"
-                 height="h-[248px]"
+                 :height="stageChartHeight"
                  clickable />
 
       <ChartCard title="Enquiries in this period"
                  note="Leads created in the selected period"
                  :config="periodStagesChart"
-                 height="h-[248px]"
+                 :height="stageChartHeight"
                  clickable />
     </div>
 
@@ -838,7 +904,9 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
                       note="Leads that reached each stage in the selected period, from logged follow-ups" />
 
           <div class="flex-1 px-4 py-3">
-            <div class="h-[248px]">
+            <!-- a fixed box that scrolls, so admin-added stages make the list
+                 longer inside the card rather than spilling over the row below -->
+            <div class="card-scroll h-[248px] overflow-y-auto overscroll-contain">
               <FunnelChart :bands="charts.funnel.bands" :active="filters.reached"
                            @select="key => toggleCross('reached', key)" />
             </div>
@@ -895,15 +963,18 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
               of the row. 11rem is the button cluster (two 36px icon links, a
               6px gap each side and the Update button) with room to spare, so a
               font that renders a little wide cannot push it out of the track.
+              Between lg and xl, where two panels share a laptop-width row, the
+              buttons drop under the detail line as they do on a phone.
             -->
             <div v-for="t in p.rows" :key="t.id"
                  class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2
                         border-l px-4 py-3 transition-colors hover:bg-slate-50/70
-                        sm:grid-cols-[minmax(0,1fr)_11rem] sm:gap-y-1.5 sm:px-5"
+                        sm:grid-cols-[minmax(0,1fr)_11rem] sm:gap-y-1.5 sm:px-5
+                        lg:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_11rem]"
                  :class="p.accent">
 
               <!-- line 1: name, and the time hard against the right edge -->
-              <div class="truncate text-sm font-semibold"
+              <div class="truncate text-sm font-semibold" :title="leadName(t)"
                    :class="t.lead ? '' : 'italic text-slate-400'">{{ leadName(t) }}</div>
 
               <div class="whitespace-nowrap text-right text-xs tabular-nums" :class="p.timeClass">
@@ -924,7 +995,7 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
                 width, rather than being squeezed to "P…".
               -->
               <div class="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1
-                          text-xs text-slate-500 sm:col-span-1">
+                          text-xs text-slate-500 sm:col-span-1 lg:col-span-2 xl:col-span-1">
                 <span class="w-20 shrink-0 tabular-nums">{{ leadMobile(t) }}</span>
 
                 <span class="w-[10.25rem] shrink-0">
@@ -944,7 +1015,7 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
                 second style — and the arbitrary variant only evens their height
                 up with Update so the three read as one control group.
               -->
-              <div class="col-span-2 flex items-center justify-end gap-1.5 sm:col-span-1">
+              <div class="col-span-2 flex items-center justify-end gap-1.5 sm:col-span-1 lg:col-span-2 xl:col-span-1">
                 <CallButtons v-if="t.lead?.mobile_number" compact
                              class="[&>a]:py-1.5" :mobile="t.lead.mobile_number" />
 
