@@ -134,10 +134,21 @@ class ReportController extends Controller
         // from config, never from the request — see leadFilters()
         $column = config("crm.reports.lead_dimensions.$dimension.column");
 
-        /* INTAKE — leads.created_at, one row per lead, so a plain count. */
+        /*
+         | INTAKE — leads.created_at, one row per lead, so a plain count.
+         |
+         | Except By stage, which counts leads whose current stage was SET in
+         | the range (Lead::scopeStageSetBetween): a lead created last month and
+         | moved today is under its new stage today. Its drill-down opens the
+         | Leads page with "Dates apply to: Stage updated", the same scope.
+         */
         $totals = $this->keyBy(
             $scope()
-                ->whereBetween('created_at', [$from, $to])
+                ->when(
+                    $dimension === 'stage',
+                    fn (Builder $q) => $q->stageSetBetween($from, $to),
+                    fn (Builder $q) => $q->whereBetween('created_at', [$from, $to]),
+                )
                 ->selectRaw("$column as g, count(*) as total")
                 ->groupBy($column)
                 ->get(),

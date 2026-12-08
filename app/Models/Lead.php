@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\CrmTaxonomy;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -198,6 +199,25 @@ class Lead extends Model
         }
 
         return $query;
+    }
+
+    /**
+     * Leads whose CURRENT stage was set inside the window:
+     * COALESCE(stage_changed_at, created_at) between the two instants. A lead
+     * that has never moved counts on the day it was created, in its first stage.
+     *
+     * The leads report's By stage rows and the Leads page's "Dates apply to:
+     * Stage updated" both use this one scope, so a row and its drill-down cannot
+     * disagree. Written as two branches rather than a COALESCE() so the
+     * stage_changed_at side can still use the (stage, stage_changed_at) index.
+     */
+    public function scopeStageSetBetween($query, DateTimeInterface $from, DateTimeInterface $to)
+    {
+        $changed = $this->qualifyColumn('stage_changed_at');
+
+        return $query->where(fn ($q) => $q
+            ->whereBetween($changed, [$from, $to])
+            ->orWhere(fn ($q) => $q->whereNull($changed)->whereBetween($this->qualifyColumn('created_at'), [$from, $to])));
     }
 
     /**
