@@ -145,8 +145,8 @@ const chips = computed(() => [
 const setStage = key => {
   filters.silently(() => {
     f.stage = f.stage === key ? '' : key
-    // Marked lost is where Lost starts; any other stage goes back to Created
-    f.date_basis = f.stage === 'lost' ? 'lost' : ''
+    // Marked lost is where Lost starts; Stage updated stays put; anything else goes back to Created
+    f.date_basis = f.stage === 'lost' ? 'lost' : (f.date_basis === 'stage' ? 'stage' : '')
     if (f.stage !== 'lost') f.reason = ''
   })
   filters.cancel()
@@ -304,22 +304,27 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
         </template>
 
         <!--
-          Only while the stage is Lost. Which column the dates read is a choice
-          the user can see, never one made behind their back — a date field
-          that silently changed meaning with the stage is how a number gets
-          misread.
+          Which column the dates read is a choice the user can see, never one
+          made behind their back — a date field that silently changed meaning
+          with the stage is how a number gets misread. Stage updated is offered
+          whenever there are dates (the leads report's By stage rows drill
+          through to it); Marked lost only while the stage is Lost.
         -->
+        <fieldset v-if="f.stage === 'lost' || f.range !== '' || f.date_basis === 'stage'"
+                  class="flex w-full items-center gap-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm md:w-auto">
+          <legend class="sr-only">Dates apply to</legend>
+          <span class="text-xs font-semibold text-slate-500" aria-hidden="true">Dates apply to</span>
+          <label class="flex items-center gap-1.5">
+            <input v-model="f.date_basis" type="radio" value="" /> Created
+          </label>
+          <label class="flex items-center gap-1.5">
+            <input v-model="f.date_basis" type="radio" value="stage" /> Stage updated
+          </label>
+          <label v-if="f.stage === 'lost'" class="flex items-center gap-1.5">
+            <input v-model="f.date_basis" type="radio" value="lost" /> Marked lost
+          </label>
+        </fieldset>
         <template v-if="f.stage === 'lost'">
-          <fieldset class="flex w-full items-center gap-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm md:w-auto">
-            <legend class="sr-only">Dates apply to</legend>
-            <span class="text-xs font-semibold text-slate-500" aria-hidden="true">Dates apply to</span>
-            <label class="flex items-center gap-1.5">
-              <input v-model="f.date_basis" type="radio" value="" /> Created
-            </label>
-            <label class="flex items-center gap-1.5">
-              <input v-model="f.date_basis" type="radio" value="lost" /> Marked lost
-            </label>
-          </fieldset>
           <select v-model="f.reason" class="w-full md:!w-48" aria-label="Reason for loss">
             <option value="">All reasons</option>
             <option v-for="(label, key) in options.lossReasons" :key="key" :value="key">{{ label }}</option>

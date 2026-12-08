@@ -42,18 +42,28 @@ class LeadListQuery
             'source' => ['sometimes', 'string', Rule::in(CrmTaxonomy::sourceKeys())],
             'channel_partner_id' => ['sometimes', 'integer', 'min:1'],
             'assigned_to' => ['sometimes', 'integer', 'min:1'],
+            // LossEvents' created/lost, plus "stage": the dates apply to when
+            // the lead's current stage was set — see Lead::scopeStageSetBetween()
+            'date_basis' => ['sometimes', 'string', 'in:created,lost,stage'],
         ] + $this->losses->rules() + $this->dateRangeRules();
     }
 
     /**
      * What a validator cannot say about the custom date pair.
      *
+     * "Stage updated" is not a Lost-only filter, so it survives the loss
+     * normalisation that drops the other date bases with any stage but Lost.
+     *
      * @param  array<string, mixed>  $state
      * @return array<string, mixed>
      */
     public function normalise(array $state): array
     {
-        return $this->losses->normalise($this->sanitiseDates($state));
+        $byStageDate = ($state['date_basis'] ?? null) === 'stage';
+
+        $state = $this->losses->normalise($this->sanitiseDates($state));
+
+        return $byStageDate ? $state + ['date_basis' => 'stage'] : $state;
     }
 
     /**
@@ -86,7 +96,10 @@ class LeadListQuery
             ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))
             // one clause, both bounds, on real datetimes rather than DATE() —
             // see dateWindow() for why the boundaries are built where they are
-            ->when($from && ! $byLoss, fn ($q) => $q->whereBetween('created_at', [$from, $to]));
+            ->when($from && ! $byLoss, fn ($q) => ($filters['date_basis'] ?? null) === 'stage'
+                // "Dates apply to: Stage updated" — the leads report's By stage rows
+                ? $q->stageSetBetween($from, $to)
+                : $q->whereBetween('created_at', [$from, $to]));
     }
 
     /**

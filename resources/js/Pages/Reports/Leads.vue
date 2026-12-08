@@ -51,6 +51,8 @@ const { selectRange, set, clear } = useReportFilters(route('reports.leads'), () 
 // By project ignores the project filter, so it does not offer it either
 const byProject = computed(() => props.filters.group === 'project')
 const byPartner = computed(() => props.filters.group === 'channel_partner')
+// By stage counts leads whose current stage was set in the period, not created in it
+const byStage = computed(() => props.filters.group === 'stage')
 // stages and sources keep the Stages & Sources page's order: no re-sorting
 const settingsOrder = computed(() => ['stage', 'source'].includes(props.filters.group))
 const selectProject = event => set({ project: event.target.value })
@@ -89,11 +91,22 @@ const href = row => row.drillable
       // By project's own row key overrides this one
       project_id: props.filters.project,
       [DRILL_KEY[props.filters.group]]: row.key,
+      // the same population the By stage count is: stage set in the window
+      date_basis: byStage.value ? 'stage' : '',
     }))
   : null
 
+const leadsMeaning = computed(() => byStage.value
+  ? 'Leads whose stage was updated in the period'
+  : 'Created in the selected period')
+
+// what "Leads" counts in this grouping, in plain words, under the tiles
+const leadsNote = computed(() => byStage.value
+  ? 'Leads: leads whose stage was updated in the period, shown under the stage they are in now. A new lead counts on the day it was added, in its first stage.'
+  : `Leads: leads created in the period, grouped by ${dimension.value.toLowerCase()}.`)
+
 const kpis = computed(() => [
-  { v: props.totals.total, l: 'Leads', d: 'Created in the selected period' },
+  { v: props.totals.total, l: 'Leads', d: leadsMeaning.value },
   { v: props.totals.visits, l: 'Site visits', d: 'Visited in the selected period' },
   { v: props.totals.booked, l: 'Bookings', tone: 'good', d: 'Booked in the selected period' },
   { v: props.totals.lost, l: 'Lost', tone: 'bad', d: 'Closed without booking in the period' },
@@ -101,8 +114,8 @@ const kpis = computed(() => [
 
 const columns = computed(() => [
   { key: 'label', label: dimension.value, type: 'text' },
-  { key: 'total', label: 'Leads', type: 'number', note: 'Created in the selected period' },
-  { key: 'share', label: '% of leads', type: 'percent', note: "This group's share of the leads created" },
+  { key: 'total', label: 'Leads', type: 'number', note: leadsMeaning.value },
+  { key: 'share', label: '% of leads', type: 'percent', note: byStage.value ? "This stage's share of the leads whose stage was updated" : "This group's share of the leads created" },
   { key: 'visits', label: 'Site visits', type: 'number', note: 'Visited in the period, counted once per lead' },
   { key: 'booked', label: 'Bookings', type: 'number', note: 'Booked in the period, counted once per lead' },
   { key: 'lost', label: 'Lost', type: 'number', note: 'Closed without booking in the period' },
@@ -125,12 +138,13 @@ const columns = computed(() => [
     </ReportFilterBar>
 
     <ReportKpis :kpis="kpis" />
+    <p class="-mt-3 mb-5 text-xs leading-relaxed text-slate-500">{{ leadsNote }}</p>
 
     <div v-if="!byPartner" class="mb-5">
       <ReportChart :rows="rows" :title="`Leads by ${dimension.toLowerCase()}`"
                    metric="Leads" :bar-only="multi"
                    :colors="filters.group === 'stage' ? options.stageColors : null"
-                   :note="`Leads created ${range.label}, zero-filled so an empty ${dimension.toLowerCase()} still shows.`" />
+                   :note="`${byStage ? 'Leads whose stage was updated' : 'Leads created'} ${range.label}, zero-filled so an empty ${dimension.toLowerCase()} still shows.`" />
     </div>
 
     <!--
@@ -156,8 +170,8 @@ const columns = computed(() => [
 
     <p class="mt-3 text-xs leading-relaxed text-slate-400">
       Site visits, bookings and lost count what happened between these dates, once per lead,
-      from the follow-up history — so a lead that arrived earlier and booked this week is in
-      Bookings without being in Leads.<template v-if="!multi"> Click any row to open the leads behind it.</template>
+      from the follow-up history<template v-if="byStage">.</template><template v-else> — so a lead that arrived earlier and booked this week is in
+      Bookings without being in Leads.</template><template v-if="!multi"> Click any row to open the leads behind it.</template>
     </p>
   </AppLayout>
 </template>
