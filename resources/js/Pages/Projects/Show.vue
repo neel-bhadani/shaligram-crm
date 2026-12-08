@@ -223,7 +223,8 @@ const when = iso => iso
           </div>
 
           <!-- table on desktop, cards on mobile: the same pattern as the other pages -->
-          <table v-else class="mt-4 hidden w-full text-sm lg:table">
+          <div v-else class="mt-4 hidden overflow-x-auto lg:block">
+          <table class="w-full text-sm">
             <thead>
               <tr class="text-left text-xs text-slate-400">
                 <th class="pb-1.5 font-semibold">Source</th>
@@ -239,6 +240,7 @@ const when = iso => iso
               </tr>
             </tbody>
           </table>
+          </div>
 
           <div v-if="bySource.length" class="mt-4 divide-y divide-slate-100 lg:hidden">
             <div v-for="s in bySource" :key="s.key" class="flex items-center justify-between gap-3 py-1.5">
@@ -273,7 +275,8 @@ const when = iso => iso
           </p>
         </div>
 
-        <table v-else class="hidden w-full text-sm lg:table">
+        <div v-else class="hidden overflow-x-auto lg:block">
+        <table class="w-full text-sm">
           <thead>
             <tr class="bg-slate-50 text-left text-xs text-slate-500">
               <th class="px-4 py-2.5 font-semibold">Name</th>
@@ -300,6 +303,7 @@ const when = iso => iso
             </tr>
           </tbody>
         </table>
+        </div>
 
         <div v-if="leads.length" class="divide-y divide-slate-100 lg:hidden">
           <div v-for="lead in leads" :key="lead.id" class="p-4">

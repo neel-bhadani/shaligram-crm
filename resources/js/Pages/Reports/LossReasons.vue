@@ -123,6 +123,7 @@ const toggleRow = key => { open.value = { ...open.value, [key]: !open.value[key]
       </div>
 
       <div class="card overflow-hidden">
+        <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead>
             <tr class="bg-slate-50 text-left text-xs text-slate-500">
@@ -211,6 +212,7 @@ const toggleRow = key => { open.value = { ...open.value, [key]: !open.value[key]
             </tr>
           </tfoot>
         </table>
+        </div>
       </div>
     </template>
 

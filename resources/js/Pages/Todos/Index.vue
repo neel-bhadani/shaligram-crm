@@ -427,7 +427,8 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
       </div>
 
       <!-- rows: table on desktop, cards on mobile -->
-      <table v-else class="hidden w-full text-sm lg:table">
+      <div v-else class="hidden overflow-x-auto lg:block">
+      <table class="w-full text-sm">
         <thead>
           <tr class="bg-slate-50 text-left text-xs text-slate-500">
             <th class="w-10 px-2 py-2.5"><span class="sr-only">Expand activity</span></th>
@@ -542,11 +543,12 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
           </template>
         </tbody>
       </table>
+      </div>
 
       <div v-if="todos.data.length" class="divide-y divide-slate-100 lg:hidden">
         <div v-for="t in todos.data" :key="t.id" class="border-l-4 p-4"
              :class="isOverdue(t) ? 'border-l-rose-600 bg-rose-50/40' : 'border-l-transparent'">
-          <div class="mb-2 flex items-start justify-between gap-3">
+          <div class="mb-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div class="flex min-w-0 items-start gap-2">
               <button v-if="expandable(t)" type="button"
                       class="mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-md border border-slate-200 bg-white text-lg leading-none text-slate-500 transition
@@ -559,7 +561,7 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
                 <span aria-hidden="true">{{ isRowExpanded(t) ? '−' : '+' }}</span>
               </button>
               <div class="min-w-0">
-                <div class="truncate font-semibold" :class="t.lead ? '' : 'italic text-slate-400'">{{ leadName(t) }}</div>
+                <div class="truncate font-semibold" :title="leadName(t)" :class="t.lead ? '' : 'italic text-slate-400'">{{ leadName(t) }}</div>
                 <div class="text-xs text-slate-400">{{ t.lead?.mobile_number ?? '—' }}</div>
                 <ProjectNotChosenBadge :show="projectNotChosen(t)" class="!ml-0 mt-1" />
               </div>

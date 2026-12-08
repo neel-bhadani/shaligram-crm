@@ -167,7 +167,8 @@ const showPending = () => {
       </div>
 
       <!-- table on desktop, cards on mobile: the same pattern as To-do -->
-      <table v-else class="hidden w-full text-sm lg:table">
+      <div v-else class="hidden overflow-x-auto lg:block">
+      <table class="w-full text-sm">
         <thead>
           <tr class="bg-slate-50 text-left text-xs text-slate-500">
             <th class="px-4 py-2.5 font-semibold">Name</th>
@@ -221,6 +222,7 @@ const showPending = () => {
           </tr>
         </tbody>
       </table>
+      </div>
 
       <div v-if="users.data.length" class="divide-y divide-slate-100 lg:hidden">
         <div v-for="u in users.data" :key="u.id" class="p-4"

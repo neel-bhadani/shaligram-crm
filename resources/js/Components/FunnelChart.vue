@@ -64,7 +64,7 @@ const barWidth = band => `${Math.max(band.width, band.value > 0 ? 2 : 0)}%`
 </script>
 
 <template>
-  <div class="flex h-full flex-col justify-between gap-1">
+  <div class="flex min-h-full flex-col justify-between gap-1">
     <button
       v-for="band in bands" :key="band.key"
       type="button"
@@ -77,7 +77,7 @@ const barWidth = band => `${Math.max(band.width, band.value > 0 ? 2 : 0)}%`
       <div class="flex items-baseline justify-between gap-2">
         <span class="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-600">
           <span class="h-1.5 w-1.5 shrink-0 rounded-full" :style="{ backgroundColor: band.color }"></span>
-          <span class="truncate">{{ band.label }}</span>
+          <span class="truncate" :title="band.label">{{ band.label }}</span>
         </span>
 
         <span class="flex shrink-0 items-baseline gap-2 tabular-nums">

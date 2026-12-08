@@ -138,7 +138,8 @@ const conversion = p => p.leads_count > 0
       </div>
 
       <!-- table on desktop, cards on mobile: the same pattern as Users and To-do -->
-      <table v-else class="hidden w-full text-sm lg:table">
+      <div v-else class="hidden overflow-x-auto lg:block">
+      <table class="w-full text-sm">
         <thead>
           <tr class="bg-slate-50 text-left text-xs text-slate-500">
             <th class="px-4 py-2.5 font-semibold">Name</th>
@@ -187,6 +188,7 @@ const conversion = p => p.leads_count > 0
           </tr>
         </tbody>
       </table>
+      </div>
 
       <div v-if="projects.data.length" class="divide-y divide-slate-100 lg:hidden">
         <div v-for="p in projects.data" :key="p.id" class="p-4"
