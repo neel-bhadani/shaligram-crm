@@ -9,6 +9,7 @@ use App\Models\Lead;
 use App\Models\Project;
 use App\Models\Todo;
 use App\Models\User;
+use App\Services\LeadOutcomeEvents;
 use App\Services\LossEvents;
 use App\Support\CrmTaxonomy;
 use Illuminate\Database\Eloquent\Builder;
@@ -60,11 +61,11 @@ class ReportController extends Controller
      */
     private const NO_GROUP = '__none__';
 
-    /** The three history counts every lead row carries, in column order. */
-    private const EVENT_STAGES = ['site_visit_done', 'booking_done', 'lost'];
-
     /** The follow-up bucket a request that names none is asking for. */
     private const DEFAULT_STATUS = 'today';
+
+    /** The HISTORY rule, shared with the Leads page the rows drill into. */
+    public function __construct(private LeadOutcomeEvents $outcomes) {}
 
     /* ====================================================================
      | Leads
@@ -179,10 +180,8 @@ class ReportController extends Controller
          */
         $events = $scope()->select(['leads.id', DB::raw("leads.$column as g")]);
 
-        $history = Todo::query()
+        $history = $this->outcomes->between($from, $to)
             ->joinSub($events, 'l', 'l.id', '=', 'todos.lead_id')
-            ->whereIn('todos.outcome_stage', self::EVENT_STAGES)
-            ->whereBetween('todos.completed_at', [$from, $to])
             ->selectRaw('l.g as g, todos.outcome_stage as os, count(distinct todos.lead_id) as total')
             ->groupBy('l.g', 'todos.outcome_stage')
             ->get();
@@ -199,18 +198,24 @@ class ReportController extends Controller
         return collect($groups)->map(function (array $group) use ($totals, $byStage, $sumTotal) {
             $key = $group['key'];
             $total = $totals[$key] ?? 0;
+            $visits = $byStage[$key]['site_visit_done'] ?? 0;
+            $booked = $byStage[$key]['booking_done'] ?? 0;
+            $lost = $byStage[$key]['lost'] ?? 0;
 
             return [
                 'key' => $key,
                 'label' => $group['label'],
                 'total' => $total,
-                'visits' => $byStage[$key]['site_visit_done'] ?? 0,
-                'booked' => $byStage[$key]['booking_done'] ?? 0,
-                'lost' => $byStage[$key]['lost'] ?? 0,
+                'visits' => $visits,
+                'booked' => $booked,
+                'lost' => $lost,
                 // this group's share of the leads that came in during the range
                 'share' => $sumTotal > 0 ? round($total / $sumTotal * 100, 1) : null,
-                // an Unassigned row has no user id to hand the Leads page
-                'drillable' => $key !== self::NO_GROUP,
+                /*
+                 | an Unassigned row has no user id to hand the Leads page, and
+                 | a row of zeros has no leads behind it to list
+                 */
+                'drillable' => $key !== self::NO_GROUP && $total + $visits + $booked + $lost > 0,
             ];
         })->all();
     }
@@ -382,10 +387,8 @@ class ReportController extends Controller
 
         $total = $intake()->count();
 
-        $events = Todo::query()
+        $events = $this->outcomes->between($from, $to)
             ->joinSub($scope()->select(['leads.id']), 'l', 'l.id', '=', 'todos.lead_id')
-            ->whereIn('todos.outcome_stage', self::EVENT_STAGES)
-            ->whereBetween('todos.completed_at', [$from, $to])
             ->selectRaw('todos.outcome_stage as os, count(distinct todos.lead_id) as total')
             ->groupBy('todos.outcome_stage')
             ->pluck('total', 'os');

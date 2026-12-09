@@ -22,7 +22,10 @@ class LeadListQuery
 {
     use ResolvesDateRange;
 
-    public function __construct(private LossEvents $losses) {}
+    public function __construct(
+        private LossEvents $losses,
+        private LeadOutcomeEvents $outcomes,
+    ) {}
 
     /**
      * The filters the leads page owns, as validation rules. The page and the
@@ -44,26 +47,29 @@ class LeadListQuery
             'assigned_to' => ['sometimes', 'integer', 'min:1'],
             // LossEvents' created/lost, plus "stage": the dates apply to when
             // the lead's current stage was set — see Lead::scopeStageSetBetween()
-            'date_basis' => ['sometimes', 'string', 'in:created,lost,stage'],
+            // — and "activity": created, or a visit, booking or loss, in the
+            // window — see LeadOutcomeEvents::createdOrReachedBetween()
+            'date_basis' => ['sometimes', 'string', 'in:created,lost,stage,activity'],
         ] + $this->losses->rules() + $this->dateRangeRules();
     }
 
     /**
      * What a validator cannot say about the custom date pair.
      *
-     * "Stage updated" is not a Lost-only filter, so it survives the loss
-     * normalisation that drops the other date bases with any stage but Lost.
+     * "Stage updated" and "activity" are not Lost-only filters, so they
+     * survive the loss normalisation that drops the other date bases with any
+     * stage but Lost.
      *
      * @param  array<string, mixed>  $state
      * @return array<string, mixed>
      */
     public function normalise(array $state): array
     {
-        $byStageDate = ($state['date_basis'] ?? null) === 'stage';
+        $basis = $state['date_basis'] ?? null;
 
         $state = $this->losses->normalise($this->sanitiseDates($state));
 
-        return $byStageDate ? $state + ['date_basis' => 'stage'] : $state;
+        return in_array($basis, ['stage', 'activity'], true) ? $state + ['date_basis' => $basis] : $state;
     }
 
     /**
@@ -96,10 +102,14 @@ class LeadListQuery
             ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))
             // one clause, both bounds, on real datetimes rather than DATE() —
             // see dateWindow() for why the boundaries are built where they are
-            ->when($from && ! $byLoss, fn ($q) => ($filters['date_basis'] ?? null) === 'stage'
+            ->when($from && ! $byLoss, fn ($q) => match ($filters['date_basis'] ?? null) {
                 // "Dates apply to: Stage updated" — the leads report's By stage rows
-                ? $q->stageSetBetween($from, $to)
-                : $q->whereBetween('created_at', [$from, $to]));
+                'stage' => $q->stageSetBetween($from, $to),
+                // every lead behind the leads report's other rows: created in the
+                // window, or visited, booked or lost in it — the report's own rule
+                'activity' => $this->outcomes->createdOrReachedBetween($q, $from, $to),
+                default => $q->whereBetween('created_at', [$from, $to]),
+            });
     }
 
     /**

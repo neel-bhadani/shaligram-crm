@@ -181,7 +181,7 @@ class ReportStageDateTest extends TestCase
             'to' => $props['range']['to'],
             'project_id' => $props['filters']['project'] ?? null,
             $filter => $key,
-            'date_basis' => $group === 'stage' ? 'stage' : null,
+            'date_basis' => $group === 'stage' ? 'stage' : 'activity',
         ], fn ($v) => $v !== null);
     }
 
