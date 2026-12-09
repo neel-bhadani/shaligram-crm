@@ -22,6 +22,23 @@ class LeadListQuery
 {
     use ResolvesDateRange;
 
+    /**
+     * "Dates apply to", beyond the default Created (leads.created_at):
+     *
+     *   stage            the lead's current stage was set in the window —
+     *                    Lead::scopeStageSetBetween()
+     *   site_visit_done  } the lead reached that stage in the window, whatever
+     *   booking_done     } stage it is in now — Lead::scopeReachedStageBetween(),
+     *   lost             } the leads report's own history query
+     *
+     * The stage filter keeps its one meaning under every basis: the stage the
+     * lead is in now. So "Marked lost" with no stage is every lead lost in the
+     * window, reopened ones included, and with the Lost chip it is the ones
+     * still lost — the two numbers the leads report prints in its Lost column
+     * for the whole range and for its Lost row.
+     */
+    public const DATE_BASES = ['stage', ...Lead::REACHED_STAGES];
+
     public function __construct(private LossEvents $losses) {}
 
     /**
@@ -42,28 +59,41 @@ class LeadListQuery
             'source' => ['sometimes', 'string', Rule::in(CrmTaxonomy::sourceKeys())],
             'channel_partner_id' => ['sometimes', 'integer', 'min:1'],
             'assigned_to' => ['sometimes', 'integer', 'min:1'],
-            // LossEvents' created/lost, plus "stage": the dates apply to when
-            // the lead's current stage was set — see Lead::scopeStageSetBetween()
-            'date_basis' => ['sometimes', 'string', 'in:created,lost,stage'],
+            // which date the window reads — see self::DATE_BASES
+            'date_basis' => ['sometimes', 'string', Rule::in(['created', ...self::DATE_BASES])],
         ] + $this->losses->rules() + $this->dateRangeRules();
     }
 
     /**
-     * What a validator cannot say about the custom date pair.
+     * What a validator cannot say about the filters.
      *
-     * "Stage updated" is not a Lost-only filter, so it survives the loss
-     * normalisation that drops the other date bases with any stage but Lost.
+     * Created is the default, so it is not stored. A reason only means
+     * something about a loss: it is kept while the stage is Lost (the lead's
+     * current reason) or the dates are on the loss (that loss's reason), and
+     * dropped otherwise, so a filter nobody can see never narrows the list.
      *
      * @param  array<string, mixed>  $state
      * @return array<string, mixed>
      */
     public function normalise(array $state): array
     {
-        $byStageDate = ($state['date_basis'] ?? null) === 'stage';
+        $state = $this->sanitiseDates($state);
 
-        $state = $this->losses->normalise($this->sanitiseDates($state));
+        if (! in_array($state['date_basis'] ?? null, self::DATE_BASES, true)) {
+            unset($state['date_basis']);
+        }
 
-        return $byStageDate ? $state + ['date_basis' => 'stage'] : $state;
+        if (($state['stage'] ?? null) !== 'lost' && ! $this->byLossDate($state)) {
+            unset($state['reason']);
+        }
+
+        return $state;
+    }
+
+    /** Whether the reason filter reads the loss in the window, not leads.reason. */
+    private function byLossDate(array $filters): bool
+    {
+        return ($filters['date_basis'] ?? null) === 'lost';
     }
 
     /**
@@ -76,16 +106,20 @@ class LeadListQuery
     {
         [$from, $to] = $this->dateWindow($filters);
 
-        /*
-         | "Dates apply to: Marked lost" — the window is on the loss, not on
-         | arrival, through the same LossEvents query the loss-reason report
-         | counts with. It is the only date clause then: a lead lost this week
-         | that arrived last year is in the list.
-         */
-        $byLoss = $this->losses->byLossDate($filters, $from);
+        // no dates, no basis: every basis is a reading of the window
+        $basis = $from ? ($filters['date_basis'] ?? 'created') : null;
 
         return Lead::visibleTo($user)
-            ->when($byLoss, fn ($q) => $this->losses->narrowLeads($q, $from, $to, $filters['reason'] ?? null))
+            /*
+             | "Dates apply to: Reached …" / "Marked lost" — the window is on
+             | the milestone, not on arrival, through the scope the leads report
+             | counts with. It is the only date clause then: a lead booked this
+             | week that arrived last year is in the list.
+             */
+            ->when(in_array($basis, Lead::REACHED_STAGES, true), fn ($q) => $q->reachedStageBetween($basis, $from, $to))
+            // a reason under Marked lost is the reason on that loss — the
+            // LossEvents query the loss-reason report counts with
+            ->when($basis === 'lost' && ($filters['reason'] ?? null), fn ($q) => $this->losses->narrowLeads($q, $from, $to, $filters['reason']))
             ->tap(fn (Builder $q) => RecordSearch::apply($q, $filters['search'] ?? null,
                 ['first_name', 'middle_name', 'last_name', 'mobile_number', 'alternate_mobile_number', 'email'],
                 ['first_name', 'middle_name', 'last_name'], ['mobile_number', 'alternate_mobile_number']))
@@ -94,12 +128,11 @@ class LeadListQuery
             // where the leads report's "By channel partner" rows drill through to
             ->when($filters['channel_partner_id'] ?? null, fn ($q, $v) => $q->where('channel_partner_id', $v))
             ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))
+            // "Dates apply to: Stage updated" — the leads report's By stage Leads
+            ->when($basis === 'stage', fn ($q) => $q->stageSetBetween($from, $to))
             // one clause, both bounds, on real datetimes rather than DATE() —
             // see dateWindow() for why the boundaries are built where they are
-            ->when($from && ! $byLoss, fn ($q) => ($filters['date_basis'] ?? null) === 'stage'
-                // "Dates apply to: Stage updated" — the leads report's By stage rows
-                ? $q->stageSetBetween($from, $to)
-                : $q->whereBetween('created_at', [$from, $to]));
+            ->when($basis === 'created', fn ($q) => $q->whereBetween('created_at', [$from, $to]));
     }
 
     /**
@@ -111,15 +144,11 @@ class LeadListQuery
     {
         [$from] = $this->dateWindow($filters);
 
-        // marked lost in the window IS the Lost filter — a lead reopened since
-        // was still lost then, and the report counts it
-        if ($this->losses->byLossDate($filters, $from)) {
-            return $this->withoutStage($user, $filters);
-        }
-
         return $this->withoutStage($user, $filters)
+            // the stage the lead is in now, under every date basis
             ->when($filters['stage'] ?? null, fn ($q, $v) => $q->where('stage', $v))
-            // the lead's current reason: a question about where it stands now
-            ->tap(fn ($q) => $this->losses->whereReason($q, 'reason', $filters['reason'] ?? null));
+            // the lead's current reason: a question about where it stands now.
+            // Under Marked lost the reason was the loss's, in withoutStage().
+            ->unless($from && $this->byLossDate($filters), fn ($q) => $this->losses->whereReason($q, 'reason', $filters['reason'] ?? null));
     }
 }

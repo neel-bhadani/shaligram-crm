@@ -5,8 +5,7 @@
  | Every "Leads · By …" link in the sidebar lands here with a different `group`
  | in the query string. The server sends rows of the same shape for each
  | dimension. Channel partners get no chart and only the partners with leads
- | in the period; drill-through uses the dimension's lead filter, plus the
- | project filter when one is picked.
+ | in the period; every number opens the leads it counts — see cellHref().
  |
  | Two populations are on screen at once and the notes say so, because they are
  | measured over the same window through different columns:
@@ -36,6 +35,8 @@ const props = defineProps({
   filters: Object,
   range: Object,
   options: Object,
+  // per column, what its numbers open on the Leads page — see drillLinks()
+  links: Object,
   // the rows overlap: a lead is in every row it chose — see multiLeadRows()
   multi: { type: Boolean, default: false },
 })
@@ -63,38 +64,37 @@ const noPartnerLeads = computed(() => byPartner.value && !props.rows.some(row =>
 const dimension = computed(() => props.options.dimensions[props.filters.group] ?? 'Group')
 
 /*
- | Which filter on the Leads page names this grouping. The keys are the
- | dimension keys from config('crm.reports.lead_dimensions'); the values are the
- | filter keys LeadController::filters() owns.
- */
-const DRILL_KEY = {
-  stage: 'stage',
-  source: 'source',
-  project: 'project_id',
-  channel_partner: 'channel_partner_id',
-  assigned_to: 'assigned_to',
-}
-
-/*
- | The drill-through: the same population, as a list.
+ | The drill-through: every number opens exactly the leads it counts.
+ |
+ | The server sends both halves, so the link cannot be built from a guess about
+ | what a column means: `links[column]` is the window, the project filter and
+ | the date basis that makes the Leads page list that column's population —
+ | created (or stage set, on By stage) for Leads, reached site visit / booking /
+ | marked lost for the other three, through the same query the report counts
+ | with — and `row.drill` is the Leads page filter naming the row's group, or
+ | null when there is none to give (Unassigned, No channel partner, the
+ | multi-choice rows).
  |
  | `from`/`to` rather than the range word, so the list is filtered by the exact
  | window the report measured whichever preset produced it. reset=1 makes the
  | link the whole instruction, so nothing left in that page's session narrows
- | the list further than the number that was clicked.
+ | the list further than the number that was clicked. A 0 opens nothing.
  */
-const href = row => row.drillable
-  ? route('leads.index', withoutEmpty({
-      reset: 1,
-      from: props.range.from,
-      to: props.range.to,
-      // By project's own row key overrides this one
-      project_id: props.filters.project,
-      [DRILL_KEY[props.filters.group]]: row.key,
-      // the same population the By stage count is: stage set in the window
-      date_basis: byStage.value ? 'stage' : '',
-    }))
+const LINKED = ['total', 'visits', 'booked', 'lost']
+
+const cellHref = (row, column) => {
+  if (!LINKED.includes(column) || !row.drill || !row[column]) return null
+
+  return route('leads.index', withoutEmpty({ reset: 1, ...props.links[column], ...row.drill }))
+}
+
+// the totals row: the same links, without a group filter
+const totalHref = column => LINKED.includes(column) && props.totals[column]
+  ? route('leads.index', withoutEmpty({ reset: 1, ...props.links[column] }))
   : null
+
+// the whole row opens what its Leads number counts — nothing, when that is 0
+const href = row => cellHref(row, 'total')
 
 const leadsMeaning = computed(() => byStage.value
   ? 'Leads whose stage was updated in the period'
@@ -148,9 +148,10 @@ const columns = computed(() => [
     </div>
 
     <!--
-      The same breakdown as numbers. Sortable on every column, and a row is a
-      link: clicking Broker opens the Leads page filtered to broker leads
-      created in this same window.
+      The same breakdown as numbers. Sortable on every column, and every
+      number is a link to the leads it counts: Broker's Bookings opens the
+      broker leads booked in this window, Broker's Leads (or the row) the
+      broker leads created in it.
     -->
     <p v-if="multi" class="mb-3 text-xs leading-relaxed text-slate-500">
       A lead with more than one choice is counted in each row it chose, so rows can add up to more than the total.
@@ -164,6 +165,7 @@ const columns = computed(() => [
       and sources arrive in the settings order and cannot be re-sorted
     -->
     <ReportTable v-if="rows.length" :rows="rows" :columns="columns" :href="href"
+                 :cell-href="cellHref" :total-href="totalHref"
                  :sort="multi || byPartner || settingsOrder ? '' : 'total'"
                  :sortable="!settingsOrder"
                  :totals="multi ? totals : null" />
@@ -171,7 +173,7 @@ const columns = computed(() => [
     <p class="mt-3 text-xs leading-relaxed text-slate-400">
       Site visits, bookings and lost count what happened between these dates, once per lead,
       from the follow-up history<template v-if="byStage">.</template><template v-else> — so a lead that arrived earlier and booked this week is in
-      Bookings without being in Leads.</template><template v-if="!multi"> Click any row to open the leads behind it.</template>
+      Bookings without being in Leads.</template><template v-if="!multi"> Click any number to open the leads it counts.</template>
     </p>
   </AppLayout>
 </template>

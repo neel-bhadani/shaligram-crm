@@ -47,10 +47,12 @@ const f = reactive({
   channel_partner_id: props.filters.channel_partner_id ?? '',
   assigned_to: props.filters.assigned_to ?? '',
   /*
-   | The two Lost-only filters. '' is Created — the dates mean what they mean
-   | everywhere else — and 'lost' moves them onto the loss. Both are cleared
-   | the moment the stage leaves Lost, here and again on the server, so a
-   | filter nobody can see never narrows the list.
+   | Which date the range reads. '' is Created — the dates mean what they mean
+   | everywhere else. 'stage' is Stage updated; 'site_visit_done',
+   | 'booking_done' and 'lost' are the milestones the leads report counts, so
+   | each of its numbers opens here. See LeadListQuery::DATE_BASES. The reason
+   | only exists while the stage is Lost or the dates are on the loss, here and
+   | again on the server, so a filter nobody can see never narrows the list.
    */
   date_basis: props.filters.date_basis ?? '',
   reason: props.filters.reason ?? '',
@@ -122,6 +124,33 @@ const clearFilters = () => {
   push()
 }
 
+/*
+ | The date bases, and what each makes the list mean. The sentence is shown
+ | under the filters whenever the dates are not on Created, because a list of
+ | leads "booked this week" looks exactly like a list of leads "added this
+ | week" and is a different list.
+ */
+const DATE_BASES = [
+  { value: '', label: 'Created' },
+  { value: 'stage', label: 'Stage updated', means: 'whose current stage was set' },
+  { value: 'site_visit_done', label: 'Reached site visit done', means: 'that reached Site visit done' },
+  { value: 'booking_done', label: 'Reached booking done', means: 'that reached Booking done' },
+  { value: 'lost', label: 'Marked lost', means: 'marked lost' },
+]
+
+const hasDates = computed(() => f.range !== '' && !(f.range === 'custom' && (!f.from || !f.to)))
+
+const basisMeaning = computed(() => {
+  const basis = DATE_BASES.find(b => b.value === f.date_basis)
+  if (!basis?.means || !hasDates.value) return ''
+
+  const when = f.range === 'custom' ? `between ${f.from} and ${f.to}`
+    : f.range === 'today' ? 'today'
+    : `in the last ${f.range} days`
+
+  return `Showing leads ${basis.means} ${when}, whatever stage they are in now${f.stage ? ' — narrowed by the stage chip to the ones in that stage now' : ''}.`
+})
+
 /* ---------------- stage chips ---------------- */
 
 /*
@@ -145,9 +174,9 @@ const chips = computed(() => [
 const setStage = key => {
   filters.silently(() => {
     f.stage = f.stage === key ? '' : key
-    // Marked lost is where Lost starts; Stage updated stays put; anything else goes back to Created
-    f.date_basis = f.stage === 'lost' ? 'lost' : (f.date_basis === 'stage' ? 'stage' : '')
-    if (f.stage !== 'lost') f.reason = ''
+    // Marked lost is where Lost starts from Created; any other basis stays put
+    if (f.stage === 'lost' && f.date_basis === '') f.date_basis = 'lost'
+    if (f.stage !== 'lost' && f.date_basis !== 'lost') f.reason = ''
   })
   filters.cancel()
   push()
@@ -306,25 +335,19 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
         <!--
           Which column the dates read is a choice the user can see, never one
           made behind their back — a date field that silently changed meaning
-          with the stage is how a number gets misread. Stage updated is offered
-          whenever there are dates (the leads report's By stage rows drill
-          through to it); Marked lost only while the stage is Lost.
+          with the stage is how a number gets misread. Every basis is offered
+          whenever there are dates: the leads report's numbers drill through to
+          each of them.
         -->
-        <fieldset v-if="f.stage === 'lost' || f.range !== '' || f.date_basis === 'stage'"
-                  class="flex w-full items-center gap-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm md:w-auto">
+        <fieldset v-if="f.range !== '' || f.date_basis !== '' || f.stage === 'lost'"
+                  class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-slate-200 px-3 py-1.5 text-sm md:w-auto">
           <legend class="sr-only">Dates apply to</legend>
           <span class="text-xs font-semibold text-slate-500" aria-hidden="true">Dates apply to</span>
-          <label class="flex items-center gap-1.5">
-            <input v-model="f.date_basis" type="radio" value="" /> Created
-          </label>
-          <label class="flex items-center gap-1.5">
-            <input v-model="f.date_basis" type="radio" value="stage" /> Stage updated
-          </label>
-          <label v-if="f.stage === 'lost'" class="flex items-center gap-1.5">
-            <input v-model="f.date_basis" type="radio" value="lost" /> Marked lost
+          <label v-for="b in DATE_BASES" :key="b.value" class="flex items-center gap-1.5">
+            <input v-model="f.date_basis" type="radio" :value="b.value" /> {{ b.label }}
           </label>
         </fieldset>
-        <template v-if="f.stage === 'lost'">
+        <template v-if="f.stage === 'lost' || f.date_basis === 'lost'">
           <select v-model="f.reason" class="w-full md:!w-48" aria-label="Reason for loss">
             <option value="">All reasons</option>
             <option v-for="(label, key) in options.lossReasons" :key="key" :value="key">{{ label }}</option>
@@ -337,6 +360,9 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
              elbowing a control off the row it belongs to -->
         <p v-if="dateError" class="w-full text-xs font-medium text-rose-700" role="alert">
           {{ dateError }}
+        </p>
+        <p v-if="basisMeaning" class="w-full rounded-md bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-900" role="status">
+          {{ basisMeaning }}
         </p>
       </div>
 

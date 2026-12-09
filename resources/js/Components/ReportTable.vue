@@ -8,7 +8,7 @@
  | page a row belongs on and which filter names that group there — this file
  | only knows that a row either has somewhere to go or does not.
  |
- | A row with `drillable: false` is the Unassigned bucket. The Leads page's
+ | A row with no href is one with nowhere to go — the Unassigned bucket, say. The Leads page's
  | assigned-to filter takes a user id and there is no id to give it, so the row
  | is rendered plainly rather than as a link that would quietly land on an
  | unfiltered list.
@@ -25,6 +25,14 @@ const props = defineProps({
   columns: { type: Array, required: true },
   // (row) => href, or null for a row with nowhere to go
   href: { type: Function, default: () => null },
+  /*
+   | (row, columnKey) => href or null: a number cell that opens the records it
+   | counts, which need not be the row's own — see Reports/Leads.vue. Null
+   | leaves the cell as plain text.
+   */
+  cellHref: { type: Function, default: () => null },
+  // (columnKey) => href or null, the same for the footer's figures
+  totalHref: { type: Function, default: () => null },
   sort: { type: String, default: 'total' },
   /*
    | The footer's figures, keyed like a row, for a report whose rows overlap and
@@ -139,6 +147,10 @@ const totalOf = column => {
             <Link v-if="c.key === 'label' && href(row)" :href="href(row)"
                   class="text-teal-800 underline-offset-2 hover:underline"
                   @click.stop>{{ row.label }}</Link>
+            <Link v-else-if="cellHref(row, c.key)" :href="cellHref(row, c.key)"
+                  class="text-teal-800 underline underline-offset-2 decoration-teal-800/30 hover:decoration-teal-800"
+                  :title="c.note ? `Open these leads: ${c.note.toLowerCase()}` : undefined"
+                  @click.stop>{{ fmt(row, c) }}</Link>
             <span v-else :class="c.key === 'label' && !href(row) ? 'text-slate-500' : ''">
               {{ fmt(row, c) }}
             </span>
@@ -156,7 +168,11 @@ const totalOf = column => {
         <tr class="border-t-2 border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
           <td v-for="c in columns" :key="c.key" class="px-4 py-2.5"
               :class="numeric(c) ? 'text-right tabular-nums' : ''">
-            {{ c.key === 'label' ? 'Total' : (totalOf(c) ?? '') }}
+            <Link v-if="c.key !== 'label' && totalHref(c.key)" :href="totalHref(c.key)"
+                  class="text-teal-800 underline underline-offset-2 decoration-teal-800/30 hover:decoration-teal-800">
+              {{ totalOf(c) }}
+            </Link>
+            <template v-else>{{ c.key === 'label' ? 'Total' : (totalOf(c) ?? '') }}</template>
           </td>
         </tr>
       </tfoot>
@@ -174,23 +190,30 @@ const totalOf = column => {
         </button>
       </div>
 
-      <component :is="href(row) ? Link : 'div'" v-for="row in sorted" :key="row.key"
-                 :href="href(row) || undefined"
-                 class="block px-4 py-3">
+      <!--
+        A card is not one link any more: each number opens its own leads, and
+        links cannot nest. The name opens what the row does on desktop.
+      -->
+      <div v-for="row in sorted" :key="row.key" class="px-4 py-3">
         <div class="flex items-baseline justify-between gap-3">
-          <span class="font-semibold" :class="href(row) ? 'text-teal-800' : 'text-slate-600'">
-            {{ row.label }}
-          </span>
-          <span class="text-lg font-bold tabular-nums">{{ row.total }}</span>
+          <Link v-if="href(row)" :href="href(row)" class="font-semibold text-teal-800">{{ row.label }}</Link>
+          <span v-else class="font-semibold text-slate-600">{{ row.label }}</span>
+          <Link v-if="cellHref(row, 'total')" :href="cellHref(row, 'total')"
+                class="text-lg font-bold tabular-nums text-teal-800 underline underline-offset-2 decoration-teal-800/30">{{ row.total }}</Link>
+          <span v-else class="text-lg font-bold tabular-nums">{{ row.total }}</span>
         </div>
         <dl class="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-slate-500">
           <div v-for="c in columns.filter(c => c.key !== 'label' && c.key !== 'total')"
                :key="c.key" class="flex gap-1">
             <dt>{{ c.label }}</dt>
-            <dd class="font-medium tabular-nums text-slate-700">{{ fmt(row, c) }}</dd>
+            <dd class="font-medium tabular-nums text-slate-700">
+              <Link v-if="cellHref(row, c.key)" :href="cellHref(row, c.key)"
+                    class="text-teal-800 underline underline-offset-2 decoration-teal-800/30">{{ fmt(row, c) }}</Link>
+              <template v-else>{{ fmt(row, c) }}</template>
+            </dd>
           </div>
         </dl>
-      </component>
+      </div>
     </div>
   </div>
 </template>
