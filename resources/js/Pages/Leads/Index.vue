@@ -145,8 +145,9 @@ const chips = computed(() => [
 const setStage = key => {
   filters.silently(() => {
     f.stage = f.stage === key ? '' : key
-    // Marked lost is where Lost starts; Stage updated stays put; anything else goes back to Created
-    f.date_basis = f.stage === 'lost' ? 'lost' : (f.date_basis === 'stage' ? 'stage' : '')
+    // Marked lost is where Lost starts; Stage updated and a report's activity
+    // basis stay put; anything else goes back to Created
+    f.date_basis = f.stage === 'lost' ? 'lost' : (['stage', 'activity'].includes(f.date_basis) ? f.date_basis : '')
     if (f.stage !== 'lost') f.reason = ''
   })
   filters.cancel()
@@ -308,9 +309,11 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
           made behind their back — a date field that silently changed meaning
           with the stage is how a number gets misread. Stage updated is offered
           whenever there are dates (the leads report's By stage rows drill
-          through to it); Marked lost only while the stage is Lost.
+          through to it); Marked lost only while the stage is Lost. The
+          activity basis is where the report's other rows drill through to,
+          and is only offered while it is on — Created switches it back off.
         -->
-        <fieldset v-if="f.stage === 'lost' || f.range !== '' || f.date_basis === 'stage'"
+        <fieldset v-if="f.stage === 'lost' || f.range !== '' || f.date_basis === 'stage' || f.date_basis === 'activity'"
                   class="flex w-full items-center gap-3 rounded-md border border-slate-200 px-3 py-1.5 text-sm md:w-auto">
           <legend class="sr-only">Dates apply to</legend>
           <span class="text-xs font-semibold text-slate-500" aria-hidden="true">Dates apply to</span>
@@ -322,6 +325,9 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
           </label>
           <label v-if="f.stage === 'lost'" class="flex items-center gap-1.5">
             <input v-model="f.date_basis" type="radio" value="lost" /> Marked lost
+          </label>
+          <label v-if="f.date_basis === 'activity'" class="flex items-center gap-1.5">
+            <input v-model="f.date_basis" type="radio" value="activity" /> Created or had a visit, booking or loss in the period
           </label>
         </fieldset>
         <template v-if="f.stage === 'lost'">

@@ -91,8 +91,13 @@ const href = row => row.drillable
       // By project's own row key overrides this one
       project_id: props.filters.project,
       [DRILL_KEY[props.filters.group]]: row.key,
-      // the same population the By stage count is: stage set in the window
-      date_basis: byStage.value ? 'stage' : '',
+      /*
+       | the same population the row's numbers count: By stage, stage set in
+       | the window; every other grouping, created in the window OR visited,
+       | booked or lost in it — so a broker with Leads 0 / Lost 1 opens a list
+       | with that one lost lead in it
+       */
+      date_basis: byStage.value ? 'stage' : 'activity',
     }))
   : null
 
@@ -148,9 +153,9 @@ const columns = computed(() => [
     </div>
 
     <!--
-      The same breakdown as numbers. Sortable on every column, and a row is a
-      link: clicking Broker opens the Leads page filtered to broker leads
-      created in this same window.
+      The same breakdown as numbers. Sortable on every column, and a row with
+      anything in it is a link: clicking Broker opens the Leads page filtered
+      to broker leads created, visited, booked or lost in this same window.
     -->
     <p v-if="multi" class="mb-3 text-xs leading-relaxed text-slate-500">
       A lead with more than one choice is counted in each row it chose, so rows can add up to more than the total.
