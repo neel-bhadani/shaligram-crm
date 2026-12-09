@@ -244,18 +244,21 @@ class LossReasonReportTest extends TestCase
         $props = $this->page('/reports/loss-reasons', ['range' => '30']);
         $window = ['from' => $props['range']['from'], 'to' => $props['range']['to']];
         $lost = $window + ['stage' => 'lost', 'date_basis' => 'lost'];
+        // what the report's rows link to: marked lost in the window, whatever
+        // stage the lead is in now — the stage chip on the Leads page means now
+        $list = $window + ['date_basis' => 'lost'];
 
         $this->assertSame($props['totals']['lost'], $this->exportCount($lost));
-        $this->assertSame($props['totals']['lost'], $this->listTotal($lost));
+        $this->assertSame($props['totals']['lost'], $this->listTotal($list));
 
         foreach ($props['rows'] as $row) {
             $this->assertSame($row['total'], $this->exportCount($lost + ['reason' => $row['key']]), "export, {$row['label']}");
-            $this->assertSame($row['total'], $this->listTotal($lost + ['reason' => $row['key']]), "list, {$row['label']}");
+            $this->assertSame($row['total'], $this->listTotal($list + ['reason' => $row['key']]), "list, {$row['label']}");
 
             foreach ($row['projects'] as $project) {
                 $this->assertSame(
                     $project['total'],
-                    $this->listTotal($lost + ['reason' => $row['key'], 'project_id' => $project['key']]),
+                    $this->listTotal($list + ['reason' => $row['key'], 'project_id' => $project['key']]),
                     "list, {$row['label']} in {$project['label']}",
                 );
             }
@@ -264,13 +267,24 @@ class LossReasonReportTest extends TestCase
 
     /* ---------------- the Leads page ---------------- */
 
-    public function test_the_lost_filters_are_dropped_when_the_stage_is_not_lost(): void
+    public function test_marked_lost_with_another_stage_is_the_leads_lost_and_reopened(): void
     {
         $this->scenario();
 
         $props = $this->page('/leads', [
             'stage' => 'in_discussion', 'date_basis' => 'lost', 'reason' => 'budget', 'range' => '30',
         ]);
+
+        $this->assertSame('lost', $props['filters']['date_basis']);
+        $this->assertSame('budget', $props['filters']['reason']);
+        $this->assertSame(1, $props['leads']['total'], 'L6, lost for budget in the window and in discussion now');
+    }
+
+    public function test_a_reason_is_dropped_when_neither_the_stage_nor_the_dates_are_on_a_loss(): void
+    {
+        $this->scenario();
+
+        $props = $this->page('/leads', ['stage' => 'in_discussion', 'reason' => 'budget', 'range' => '30']);
 
         $this->assertArrayNotHasKey('date_basis', $props['filters']);
         $this->assertArrayNotHasKey('reason', $props['filters']);

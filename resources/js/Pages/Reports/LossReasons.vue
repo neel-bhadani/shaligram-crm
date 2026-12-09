@@ -45,7 +45,8 @@ const pct = (n, of) => (of > 0 ? Math.round((n / of) * 1000) / 10 : null)
 
 const href = (row, extra = {}) => route('leads.index', withoutEmpty({
   reset: 1,
-  stage: 'lost',
+  // every lead marked lost in the window, reopened ones too: no stage filter,
+  // which on the Leads page means the stage the lead is in now
   date_basis: 'lost',
   from: props.range.from,
   to: props.range.to,

@@ -11,6 +11,12 @@ class Lead extends Model
 {
     use SoftDeletes;
 
+    /**
+     * The milestones the leads report counts as history and the Leads page can
+     * date by — see scopeReachedStageBetween(). In report column order.
+     */
+    public const REACHED_STAGES = ['site_visit_done', 'booking_done', 'lost'];
+
     protected $guarded = [];
 
     protected $casts = [
@@ -199,6 +205,26 @@ class Lead extends Model
         }
 
         return $query;
+    }
+
+    /**
+     * Leads that reached `$stage` inside the window: at least one follow-up
+     * logged with that outcome_stage and completed_at between the two instants.
+     * One row per lead however many times it got there, and whatever stage it
+     * is in now.
+     *
+     * This is the reports' HISTORY rule, and the one place it is written: the
+     * leads report counts its Site visits, Bookings and Lost columns through
+     * it, and the Leads page's "Dates apply to: Reached …" bases list through
+     * it, so a number and the list it opens cannot drift apart.
+     */
+    public function scopeReachedStageBetween($query, string $stage, DateTimeInterface $from, DateTimeInterface $to)
+    {
+        return $query->whereExists(fn ($q) => $q
+            ->from('todos')
+            ->whereColumn('todos.lead_id', $this->qualifyColumn('id'))
+            ->where('todos.outcome_stage', $stage)
+            ->whereBetween('todos.completed_at', [$from, $to]));
     }
 
     /**

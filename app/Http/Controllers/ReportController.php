@@ -60,8 +60,18 @@ class ReportController extends Controller
      */
     private const NO_GROUP = '__none__';
 
-    /** The three history counts every lead row carries, in column order. */
-    private const EVENT_STAGES = ['site_visit_done', 'booking_done', 'lost'];
+    /**
+     * Which Leads page filter names a group of each lead dimension. A
+     * dimension missing here (the multi-value ones) has no filter there, so
+     * its rows open nothing.
+     */
+    private const DRILL_FILTERS = [
+        'stage' => 'stage',
+        'source' => 'source',
+        'project' => 'project_id',
+        'channel_partner' => 'channel_partner_id',
+        'assigned_to' => 'assigned_to',
+    ];
 
     /** The follow-up bucket a request that names none is asking for. */
     private const DEFAULT_STATUS = 'today';
@@ -117,6 +127,7 @@ class ReportController extends Controller
             'rows' => $rows,
             'totals' => $multiTotals ?? $this->leadTotals($rows),
             'multi' => $multi,
+            'links' => $this->drillLinks($filters, $dimension, $from, $to),
             'filters' => $this->rangeWord($filters),
             'range' => $this->rangePayload($filters, $from, $to),
             'options' => $this->options($user, 'leads'),
@@ -158,47 +169,47 @@ class ReportController extends Controller
         /*
          | HISTORY — todos.outcome_stage, over the same leads.
          |
-         | joinSub against the scope rather than a join against `leads` with the
-         | visibility rule written out a second time. The subquery carries
-         | visibleTo(), the soft-delete scope and the page's own filters, so
-         | "which leads is this report about" is answered in exactly one place
-         | and the history counts cannot quietly cover a wider set than the
-         | intake count beside them. It also exposes only `id` and `g`, which is
-         | what keeps visibleTo()'s unqualified `assigned_to` clause away from
-         | the `todos.assigned_to` column it would otherwise be ambiguous with.
+         | Lead::scopeReachedStageBetween() on the scope itself, so visibleTo(),
+         | the soft-delete scope and the project filter decide which leads this
+         | is about in exactly one place, and the history counts cannot quietly
+         | cover a wider set than the intake count beside them.
+         |
+         | It is the same scope the Leads page's "Dates apply to: Reached …"
+         | bases list through, which is what lets every number here open the
+         | exact leads it counts. One query per milestone, each counting leads,
+         | so a lead that reached a stage twice inside the range — rescheduled,
+         | re-visited — is still one lead that got there.
          |
          | Grouped by the LEAD's dimension value, including when that dimension
          | is assigned-to: the row is a statement about a group of leads, so all
          | four numbers on it have to count the same population. Grouping the
          | bookings by todos.assigned_to instead would credit the booking to
          | whoever logged the call and leave the row unable to add up.
-         |
-         | count(distinct lead_id) because one lead can reach the same stage
-         | twice inside a range — rescheduled, re-visited — and that is still
-         | one lead that got there.
          */
-        $events = $scope()->select(['leads.id', DB::raw("leads.$column as g")]);
-
-        $history = Todo::query()
-            ->joinSub($events, 'l', 'l.id', '=', 'todos.lead_id')
-            ->whereIn('todos.outcome_stage', self::EVENT_STAGES)
-            ->whereBetween('todos.completed_at', [$from, $to])
-            ->selectRaw('l.g as g, todos.outcome_stage as os, count(distinct todos.lead_id) as total')
-            ->groupBy('l.g', 'todos.outcome_stage')
-            ->get();
-
         $byStage = [];
 
-        foreach ($history as $row) {
-            $byStage[$this->groupKey($row->g)][$row->os] = (int) $row->total;
+        foreach (Lead::REACHED_STAGES as $stage) {
+            $reached = $scope()
+                ->reachedStageBetween($stage, $from, $to)
+                ->selectRaw("$column as g, count(*) as total")
+                ->groupBy($column)
+                ->get();
+
+            foreach ($this->keyBy($reached, fn ($row) => (int) $row->total) as $key => $total) {
+                $byStage[$key][$stage] = $total;
+            }
         }
 
         $groups = $this->leadGroups($dimension, array_merge(array_keys($totals), array_keys($byStage)));
         $sumTotal = array_sum($totals);
 
-        return collect($groups)->map(function (array $group) use ($totals, $byStage, $sumTotal) {
+        $filter = self::DRILL_FILTERS[$dimension] ?? null;
+
+        return collect($groups)->map(function (array $group) use ($totals, $byStage, $sumTotal, $filter) {
             $key = $group['key'];
             $total = $totals[$key] ?? 0;
+            // an Unassigned row has no user id to hand the Leads page
+            $drillable = $filter !== null && $key !== self::NO_GROUP;
 
             return [
                 'key' => $key,
@@ -209,10 +220,42 @@ class ReportController extends Controller
                 'lost' => $byStage[$key]['lost'] ?? 0,
                 // this group's share of the leads that came in during the range
                 'share' => $sumTotal > 0 ? round($total / $sumTotal * 100, 1) : null,
-                // an Unassigned row has no user id to hand the Leads page
-                'drillable' => $key !== self::NO_GROUP,
+                'drillable' => $drillable,
+                // the Leads page filter that names this group; see drillLinks()
+                'drill' => $drillable ? [$filter => $key] : null,
             ];
         })->all();
+    }
+
+    /**
+     * What each column's numbers open on the Leads page, before the row's own
+     * group filter (`drill`) is added: the window, the project filter, and the
+     * date basis that makes the list the population the column counted.
+     *
+     *   Leads        created in the window; on By stage, stage set in it
+     *   Site visits  reached site_visit_done in the window  } Lead::scopeReached-
+     *   Bookings     reached booking_done in the window     } StageBetween(), as
+     *   Lost         marked lost in the window              } counted above
+     *
+     * The totals row opens these as they are, with no group filter.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, array<string, string|int|null>>
+     */
+    private function drillLinks(array $filters, string $dimension, Carbon $from, Carbon $to): array
+    {
+        $base = [
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'project_id' => $this->projectFilter($filters),
+        ];
+
+        return [
+            'total' => $base + ['date_basis' => $dimension === 'stage' ? 'stage' : null],
+            'visits' => $base + ['date_basis' => 'site_visit_done'],
+            'booked' => $base + ['date_basis' => 'booking_done'],
+            'lost' => $base + ['date_basis' => 'lost'],
+        ];
     }
 
     /**
@@ -350,6 +393,7 @@ class ReportController extends Controller
                 ...$counts,
                 'share' => $distinctTotal > 0 ? round($counts['total'] / $distinctTotal * 100, 1) : null,
                 'drillable' => false,
+                'drill' => null,
             ];
         }, $groups);
     }
@@ -382,19 +426,14 @@ class ReportController extends Controller
 
         $total = $intake()->count();
 
-        $events = Todo::query()
-            ->joinSub($scope()->select(['leads.id']), 'l', 'l.id', '=', 'todos.lead_id')
-            ->whereIn('todos.outcome_stage', self::EVENT_STAGES)
-            ->whereBetween('todos.completed_at', [$from, $to])
-            ->selectRaw('todos.outcome_stage as os, count(distinct todos.lead_id) as total')
-            ->groupBy('todos.outcome_stage')
-            ->pluck('total', 'os');
+        // the same scope leadRows() and the Leads page count history through
+        $reached = fn (string $stage) => $scope()->reachedStageBetween($stage, $from, $to)->count();
 
         return [
             'total' => $total,
-            'visits' => (int) ($events['site_visit_done'] ?? 0),
-            'booked' => (int) ($events['booking_done'] ?? 0),
-            'lost' => (int) ($events['lost'] ?? 0),
+            'visits' => $reached('site_visit_done'),
+            'booked' => $reached('booking_done'),
+            'lost' => $reached('lost'),
         ];
     }
 
