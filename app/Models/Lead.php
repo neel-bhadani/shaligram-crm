@@ -32,7 +32,10 @@ class Lead extends Model
         return $this->whatsapp_opted_out_at !== null;
     }
 
-    protected $appends = ['full_name', 'days_in_stage'];
+    protected $appends = ['full_name', 'days_in_stage', 'repeat_enquiry'];
+
+    /** Read through `repeat_enquiry`; the rows themselves are not sent. */
+    protected $hidden = ['openEnquiries'];
 
     /* ---------------- relationships ---------------- */
     public function project()
@@ -65,6 +68,37 @@ class Lead extends Model
     public function todos()
     {
         return $this->hasMany(Todo::class);
+    }
+
+    /**
+     * Repeat enquiries nobody has answered by moving the stage yet — what the
+     * "Repeat enquiry" label beside the stage stands for. Eager-load it to
+     * fill `repeat_enquiry`.
+     */
+    public function openEnquiries()
+    {
+        return $this->hasMany(LeadEnquiry::class)->whereNull('handled_at');
+    }
+
+    /**
+     * The "Repeat enquiry" label: null when there is none open — or when the
+     * page did not load `openEnquiries`, so it never costs a query of its own.
+     *
+     * @return array{source: string, enquired_at: string, times: int}|null
+     */
+    public function getRepeatEnquiryAttribute(): ?array
+    {
+        if (! $this->relationLoaded('openEnquiries') || $this->openEnquiries->isEmpty()) {
+            return null;
+        }
+
+        $latest = $this->openEnquiries->sortBy([['enquired_at', 'asc'], ['id', 'asc']])->last();
+
+        return [
+            'source' => CrmTaxonomy::sourceLabel($latest->source),
+            'enquired_at' => $latest->enquired_at->toIso8601String(),
+            'times' => $this->openEnquiries->count(),
+        ];
     }
 
     public function pendingTodo()

@@ -76,6 +76,7 @@ class CalendarController extends Controller
             ->with([
                 'lead:id,first_name,middle_name,last_name,stage,project_id',
                 'lead.project:id,name',
+                'lead.openEnquiries:id,lead_id,source,enquired_at',
                 'owner:id,first_name,last_name',
             ])
             ->orderBy('scheduled_at')
@@ -192,6 +193,7 @@ class CalendarController extends Controller
                 'id' => $todo->lead->id,
                 'name' => $todo->lead->full_name,
                 'stage' => $todo->lead->stage,
+                'repeat_enquiry' => $todo->lead->repeat_enquiry,
             ],
             'assignee' => $todo->owner
                 ? ['id' => $todo->owner->id, 'name' => $todo->owner->display_name]

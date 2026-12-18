@@ -4,6 +4,7 @@ import { router, usePage } from '@inertiajs/vue3'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import Modal from '@/Components/Modal.vue'
 import StageBadge from '@/Components/StageBadge.vue'
+import RepeatEnquiryBadge from '@/Components/RepeatEnquiryBadge.vue'
 import LeadViewModal from '@/Components/LeadViewModal.vue'
 import CompleteTaskModal from '@/Components/CompleteTaskModal.vue'
 import { withoutEmpty } from '@/lib/withoutEmpty.js'
@@ -414,6 +415,7 @@ const hasFilters = computed(() => Boolean(f.status || f.assigned_to || f.project
               <template v-if="e.project"><span>{{ e.project.name }}</span><span>&middot;</span></template>
               <span>{{ options.types[e.type] ?? e.type }}</span>
               <span v-if="e.lead.stage" class="inline-block"><StageBadge :stage="e.lead.stage" /></span>
+              <RepeatEnquiryBadge :info="e.lead.repeat_enquiry" />
             </div>
             <p v-if="e.remark" class="mt-1 break-words text-xs text-slate-500">{{ e.remark }}</p>
           </div>

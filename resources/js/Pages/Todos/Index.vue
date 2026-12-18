@@ -4,6 +4,7 @@ import { Link, usePage } from '@inertiajs/vue3'
 import axios from 'axios'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import StageBadge from '@/Components/StageBadge.vue'
+import RepeatEnquiryBadge from '@/Components/RepeatEnquiryBadge.vue'
 import CompleteTaskModal from '@/Components/CompleteTaskModal.vue'
 import TodoFormModal from '@/Components/TodoFormModal.vue'
 import SwitchProjectModal from '@/Components/SwitchProjectModal.vue'
@@ -467,7 +468,9 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
               </td>
               <td class="px-4 py-3">{{ options.types[t.type] }}</td>
               <td class="px-4 py-3">{{ fmt(t.scheduled_at) }}</td>
-              <td class="px-4 py-3"><StageBadge v-if="t.lead" :stage="t.lead.stage" /></td>
+              <td class="px-4 py-3">
+                <div class="flex flex-wrap items-center gap-1"><StageBadge v-if="t.lead" :stage="t.lead.stage" /><RepeatEnquiryBadge :info="t.lead?.repeat_enquiry" /></div>
+              </td>
 
               <template v-if="tab === 'completed'">
                 <td class="px-4 py-3"><StageBadge :stage="t.outcome_stage" /></td>
@@ -566,7 +569,10 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
                 <ProjectNotChosenBadge :show="projectNotChosen(t)" class="!ml-0 mt-1" />
               </div>
             </div>
-            <StageBadge v-if="t.lead" :stage="t.lead.stage" />
+            <div class="flex flex-col items-end gap-1">
+              <StageBadge v-if="t.lead" :stage="t.lead.stage" />
+              <RepeatEnquiryBadge :info="t.lead?.repeat_enquiry" />
+            </div>
           </div>
 
           <dl class="grid grid-cols-2 gap-y-1 text-xs">

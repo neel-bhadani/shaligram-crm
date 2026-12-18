@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3'
 import Modal from './Modal.vue'
 import FormField from './FormField.vue'
 import StageBadge from './StageBadge.vue'
+import RepeatEnquiryBadge from './RepeatEnquiryBadge.vue'
 import CallButtons from './CallButtons.vue'
 import { useFutureDateTime } from '@/composables/useFutureDateTime'
 import { useFollowUpConflict } from '@/composables/useFollowUpConflict'
@@ -162,7 +163,7 @@ const submit = () => form.post(route('todos.complete', props.todo.id), {
       </div>
       <div>
         <div class="text-[11px] font-semibold text-slate-400">Current stage</div>
-        <div class="mt-0.5"><StageBadge v-if="todo?.lead" :stage="todo.lead.stage" /></div>
+        <div class="mt-0.5 flex flex-wrap items-center gap-1"><StageBadge v-if="todo?.lead" :stage="todo.lead.stage" /><RepeatEnquiryBadge :info="todo?.lead?.repeat_enquiry" /></div>
       </div>
     </div>
 

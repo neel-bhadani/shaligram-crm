@@ -1032,6 +1032,8 @@ class DashboardController extends Controller
                     'lead:id,first_name,middle_name,last_name,mobile_number,stage,stage_changed_at,created_at,not_connected_count,assigned_to,assigned_role',
                     // role too: the panel prints "name · role" under the lead
                     'owner:id,first_name,last_name,role',
+                    // the "Repeat enquiry" label beside the stage
+                    'lead.openEnquiries:id,lead_id,source,enquired_at',
                 ])
                 ->orderBy('scheduled_at')
                 ->limit(self::PANEL_ROWS)
@@ -1072,7 +1074,7 @@ class DashboardController extends Controller
         $leadIds = $groups->pluck('lead_id');
 
         $leads = Lead::whereIn('id', $leadIds)
-            ->with(['owner:id,first_name,last_name,role', 'project:id,name'])
+            ->with(['owner:id,first_name,last_name,role', 'project:id,name', 'openEnquiries:id,lead_id,source,enquired_at'])
             ->get(['id', 'first_name', 'middle_name', 'last_name', 'mobile_number', 'stage', 'stage_changed_at', 'created_at', 'not_connected_count', 'assigned_to', 'assigned_role', 'project_id'])
             ->keyBy('id');
 
@@ -1170,6 +1172,7 @@ class DashboardController extends Controller
                 // so nothing appended by the model is serialised and the wide
                 // select the panels need is not needed here
                 'lead:id,first_name,middle_name,last_name,mobile_number,stage',
+                'lead.openEnquiries:id,lead_id,source,enquired_at',
             ])
             ->orderBy('scheduled_at')
             ->limit(self::DIGEST_ROWS)
@@ -1256,6 +1259,7 @@ class DashboardController extends Controller
             'name' => $todo->lead?->full_name,
             'mobile' => $todo->lead?->mobile_number,
             'stage' => $todo->lead?->stage,
+            'repeat_enquiry' => $todo->lead?->repeat_enquiry,
             'at' => $todo->scheduled_at?->toIso8601String(),
             'earlier' => $todo->scheduled_at !== null
                 && $todo->scheduled_at->lt(today()->startOfDay()),

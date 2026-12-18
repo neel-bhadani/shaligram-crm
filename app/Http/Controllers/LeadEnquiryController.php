@@ -6,23 +6,26 @@ use App\Models\Lead;
 use App\Models\LeadEnquiry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class LeadEnquiryController extends Controller
 {
     /**
-     * Close a lead's open repeat enquiries by hand.
+     * "Mark done": clear a lead's "Repeat enquiry" label by hand.
      *
-     * Logging a follow-up closes them on its own — see
-     * LeadFollowUpService::complete(). This is for the lead with no follow-up
-     * to log: a booked lead has none, and its Repeat enquiries row would
-     * otherwise stay on the dashboard for good.
+     * Moving the stage clears it on its own — see
+     * LeadFollowUpService::applyStage(). This is for the lead that will not
+     * move: a booked lead, say. Anyone who can see the lead may.
      */
-    public function handled(Request $request, Lead $lead): RedirectResponse
+    public function handled(Request $request, Lead $lead): RedirectResponse|Response
     {
         $this->authorize('view', $lead);
 
         LeadEnquiry::markHandled($lead->id, $request->user()->id);
 
-        return back()->with('success', 'Repeat enquiry marked as handled.');
+        // the lead view calls this with axios and reloads itself
+        return $request->wantsJson()
+            ? response()->noContent()
+            : back()->with('success', 'Repeat enquiry marked as done.');
     }
 }

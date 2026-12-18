@@ -79,6 +79,12 @@ class LeadFollowUpService
     /** How deep we are inside operation(). Triggers fire when it reaches zero. */
     private int $operationDepth = 0;
 
+    /**
+     * How deep we are inside reopen(). Non-zero keeps a lead's repeat
+     * enquiries open through its stage change — see applyStage().
+     */
+    private int $reopenDepth = 0;
+
     /** How deep we are inside asSystem(). Non-zero means "no human did this". */
     private int $systemDepth = 0;
 
@@ -242,9 +248,6 @@ class LeadFollowUpService
 
             $this->queueTrigger('stage_changed', $lead, ['stage' => $stage]);
 
-            // a follow-up logged after a repeat enquiry is what answers it
-            LeadEnquiry::markHandled($lead->id, $this->actorId());
-
             return $outcome;
         });
     }
@@ -279,7 +282,15 @@ class LeadFollowUpService
                 return false;
             }
 
-            $this->changeStage($lead, $stage, [], $when, $type, $todoRemarks, $historyRemark);
+            // the reopen is the system's answer to the enquiry, not a person's:
+            // the label stays until somebody moves the lead on
+            $this->reopenDepth++;
+
+            try {
+                $this->changeStage($lead, $stage, [], $when, $type, $todoRemarks, $historyRemark);
+            } finally {
+                $this->reopenDepth--;
+            }
 
             $lead = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
             $lead->reason = null;
@@ -575,6 +586,8 @@ class LeadFollowUpService
 
     private function applyStage(Lead $lead, string $stage, array $extra = []): void
     {
+        $moved = $lead->stage !== $stage;
+
         $lead->stage = $stage;
         $lead->stage_changed_at = now();
         $lead->last_activity_at = now();
@@ -600,6 +613,15 @@ class LeadFollowUpService
         }
 
         $lead->save();
+
+        /*
+         | Moving the stage is what answers a repeat enquiry and clears its
+         | label — every path that moves one comes through here. A call logged
+         | without a move leaves it; a reopen does not count.
+         */
+        if ($moved && $this->reopenDepth === 0) {
+            LeadEnquiry::markHandled($lead->id, $this->actorId());
+        }
     }
 
     /**
