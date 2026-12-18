@@ -222,10 +222,13 @@ class LeadActivityRecorder
      *
      * Points at the `lead_enquiries` row rather than copying it: the source,
      * project and form the timeline prints are read from there.
+     *
+     * `$at` dates the row: `enquiries:backfill` records an enquiry that
+     * arrived before this was written, at the time it arrived.
      */
-    public function enquiredAgain(Lead $lead, ?int $userId, LeadEnquiry $enquiry): void
+    public function enquiredAgain(Lead $lead, ?int $userId, LeadEnquiry $enquiry, ?Carbon $at = null): void
     {
-        $this->write($lead, $userId, LeadActivity::EnquiredAgain, 'lead_enquiry_id', to: $enquiry->id);
+        $this->write($lead, $userId, LeadActivity::EnquiredAgain, 'lead_enquiry_id', to: $enquiry->id, at: $at);
     }
 
     private function write(
@@ -236,8 +239,9 @@ class LeadActivityRecorder
         mixed $from = null,
         mixed $to = null,
         ?string $remark = null,
+        ?Carbon $at = null,
     ): void {
-        LeadActivity::create([
+        LeadActivity::create(array_filter(['created_at' => $at]) + [
             'lead_id' => $lead instanceof Lead ? $lead->id : $lead,
             'user_id' => $userId,
             'action' => $action,

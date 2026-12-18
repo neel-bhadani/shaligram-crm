@@ -72,7 +72,7 @@ class IncomingLeadService
      * kept on that row.
      *
      * @param  array{first_name: string, last_name: string, mobile_number: ?string, email: ?string}  $attributes
-     * @return array{result: string, lead: ?Lead, message: string, reopened?: bool}
+     * @return array{result: string, lead: ?Lead, message: string, reopened?: bool, enquiry_id?: int}
      */
     public function import(
         Integration $integration,
@@ -120,7 +120,10 @@ class IncomingLeadService
 
                 // under the same lock, so two enquiries at once reopen a lost lead once
                 if ($outcome['result'] === self::REPEAT && ! $outcome['lead']->trashed()) {
-                    $outcome['reopened'] = $this->enquiredAgain($outcome['lead'], $source, $projectId, $holder, $formLabel);
+                    $enquiry = $this->enquiredAgain($outcome['lead'], $source, $projectId, $holder, $formLabel);
+                    // the caller links it to the activity-log row it writes next
+                    $outcome['enquiry_id'] = $enquiry->id;
+                    $outcome['reopened'] = $enquiry->reopened;
 
                     if ($outcome['reopened']) {
                         $outcome['message'] .= ' It was lost, so it was reopened as fresh.';
@@ -291,9 +294,9 @@ class IncomingLeadService
      * due now — see LeadFollowUpService::reopen(). Any other stage, booked
      * included, is left as it is: stage, owner and follow-ups.
      *
-     * @return bool whether the lead was reopened
+     * @return LeadEnquiry the row written; `reopened` says whether the lead was
      */
-    private function enquiredAgain(Lead $lead, string $source, int $projectId, User $holder, ?string $formLabel): bool
+    private function enquiredAgain(Lead $lead, string $source, int $projectId, User $holder, ?string $formLabel): LeadEnquiry
     {
         // the lead-source label, as the panel and the history print it
         $from = CrmTaxonomy::sourceLabel($source);
@@ -318,10 +321,33 @@ class IncomingLeadService
         if ($lead->fresh()?->stage !== 'lost') {
             $this->followUpIfNone($lead->fresh(), $holder, $from);
 
-            return false;
+            return $enquiry;
         }
 
+        $this->reopenLost($lead, $enquiry, $holder);
+
+        return $enquiry;
+    }
+
+    /**
+     * Reopen a lost lead that enquired again, as `$enquiry`: back to STAGE,
+     * owned by whoever assignment->ownerFor() gives a new lead, with a Call
+     * due now — see LeadFollowUpService::reopen(). Marks the enquiry
+     * reopened. The enquiry's own history line must already be written.
+     *
+     * Also what `enquiries:backfill --reopen-lost` runs; it then alerts the
+     * new owner with alertRepeat() itself, as import() does.
+     *
+     * @return bool false when nobody could own it or it is no longer lost
+     */
+    public function reopenLost(Lead $lead, LeadEnquiry $enquiry, ?User $holder): bool
+    {
+        $from = CrmTaxonomy::sourceLabel($enquiry->source);
         $owner = $this->assignment->ownerFor(self::STAGE, $holder, $lead->project_id);
+
+        if (! $owner) {
+            return false;
+        }
 
         $reopened = $this->followUps->asSystem(fn () => $this->followUps->reopen(
             $lead,
@@ -375,7 +401,7 @@ class IncomingLeadService
      * A customer who already has a lead has enquired again: tell its owner,
      * or every admin when nobody active holds it.
      */
-    private function alertRepeat(Lead $lead, string $source, bool $reopened): void
+    public function alertRepeat(Lead $lead, string $source, bool $reopened): void
     {
         if ($lead->trashed()) {
             return;

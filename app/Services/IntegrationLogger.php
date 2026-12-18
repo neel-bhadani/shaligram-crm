@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Integration;
 use App\Models\IntegrationEvent;
 use App\Models\Lead;
+use App\Models\LeadEnquiry;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -84,6 +85,21 @@ class IntegrationLogger
     public function repeatEnquiry(string $provider, string $externalId, string $message, array $form = [], ?Lead $lead = null): IntegrationEvent
     {
         return $this->write($provider, 'repeat_enquiry', $externalId, $message, $lead?->id, $form);
+    }
+
+    /**
+     * Tie the `lead_enquiries` row an import wrote to the activity-log row
+     * just written for it, so `enquiries:backfill` never records it twice.
+     *
+     * @param  array{enquiry_id?: int}  $outcome  from IncomingLeadService::import()
+     */
+    public function linkEnquiry(array $outcome, IntegrationEvent $event): IntegrationEvent
+    {
+        if (isset($outcome['enquiry_id'])) {
+            LeadEnquiry::whereKey($outcome['enquiry_id'])->update(['integration_event_id' => $event->id]);
+        }
+
+        return $event;
     }
 
     /**
