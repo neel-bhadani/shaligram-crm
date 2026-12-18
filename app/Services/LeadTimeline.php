@@ -107,7 +107,12 @@ class LeadTimeline
     public function for(Lead $lead): array
     {
         $activities = LeadActivity::where('lead_id', $lead->id)->orderBy('id')->get();
-        $recordedFrom = $activities->first()?->created_at;
+        /*
+         | Where recording began, read off the first row that is not a repeat
+         | enquiry: a backfilled one is dated when the customer enquired, not
+         | when it was written, and would hide every completed to-do after it.
+         */
+        $recordedFrom = $activities->firstWhere('action', '!=', LeadActivity::EnquiredAgain)?->created_at;
 
         $history = Todo::where('lead_id', $lead->id)
             ->where('status', 'completed')

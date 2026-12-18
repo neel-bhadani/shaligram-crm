@@ -370,6 +370,8 @@ class RepeatEnquiryTest extends TestCase
         $event = IntegrationEvent::sole();
         $this->assertSame('repeat_enquiry', $event->result);
         $this->assertSame($lead->id, $event->lead_id);
+        // linked, so enquiries:backfill never records it a second time
+        $this->assertSame($event->id, $enquiry->refresh()->integration_event_id);
 
         $this->assertSame(0, Lead::count() - 1, 'no second lead');
 

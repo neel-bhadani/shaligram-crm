@@ -281,7 +281,7 @@ class ProcessWhatsAppLead implements ShouldQueue
 
         match ($outcome['result']) {
             IncomingLeadService::DUPLICATE => $log->duplicate(self::PROVIDER, $externalId, $outcome['message'], $form),
-            IncomingLeadService::REPEAT => $log->repeatEnquiry(self::PROVIDER, $externalId, $outcome['message'], $form, $outcome['lead']->trashed() ? null : $outcome['lead']),
+            IncomingLeadService::REPEAT => $log->linkEnquiry($outcome, $log->repeatEnquiry(self::PROVIDER, $externalId, $outcome['message'], $form, $outcome['lead']->trashed() ? null : $outcome['lead'])),
             default => $log->created(self::PROVIDER, $externalId, $outcome['lead'], $form + ['note' => $this->routingNote($routing)], countAsReceived: ! $this->isTestRun),
         };
 
