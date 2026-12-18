@@ -6,6 +6,7 @@ use App\Models\AutomationLog;
 use App\Models\ChannelPartner;
 use App\Models\Lead;
 use App\Models\LeadActivity;
+use App\Models\LeadEnquiry;
 use App\Models\MessageLog;
 use App\Models\Project;
 use App\Models\Todo;
@@ -83,6 +84,9 @@ class LeadTimeline
 
     /** @var Collection<int, ChannelPartner> */
     private Collection $partners;
+
+    /** @var Collection<int, LeadEnquiry> */
+    private Collection $enquiries;
 
     /**
      * @return list<array{
@@ -284,6 +288,7 @@ class LeadTimeline
                 'title' => $this->typeLabel($head->field).' cancelled',
                 'details' => [['label' => 'Was due', 'value' => $this->when($head->from_value)]],
             ],
+            LeadActivity::EnquiredAgain => $this->enquiry($head),
             // an orphaned child, see group()
             default => [
                 'kind' => 'edit',
@@ -295,6 +300,29 @@ class LeadTimeline
         $fields['details'] = [...($fields['details'] ?? []), ...$details];
 
         return $this->entry('activity', $head->id, $head->created_at, $fields + $this->actor($head->user_id));
+    }
+
+    /**
+     * A repeat enquiry, from the `lead_enquiries` row its activity points at:
+     * where it came from, what for, and when.
+     */
+    private function enquiry(LeadActivity $head): array
+    {
+        $enquiry = $head->field === 'lead_enquiry_id' ? $this->enquiries->get((int) $head->to_value) : null;
+        // a row written before the activity pointed at its enquiry held the source itself
+        $source = $enquiry?->source ?? ($head->field === 'source' ? $head->to_value : null);
+
+        return [
+            'kind' => 'enquired_again',
+            'title' => 'Enquired again',
+            'remark' => $head->remark,
+            'details' => array_values(array_filter([
+                $source ? ['label' => 'Source', 'value' => CrmTaxonomy::sourceLabel($source)] : null,
+                $enquiry?->project_id ? ['label' => 'Project', 'value' => $this->value('project_id', (string) $enquiry->project_id)] : null,
+                filled($enquiry?->form_name) ? ['label' => 'Form', 'value' => $enquiry->form_name] : null,
+                ['label' => 'Enquired', 'value' => ($enquiry?->enquired_at ?? $head->created_at)->format('d M Y, g:i A')],
+            ])),
+        ];
     }
 
     /** One child row, as a label and a value under its head. */
@@ -404,7 +432,15 @@ class LeadTimeline
             ->get(['id', 'first_name', 'last_name'])
             ->keyBy('id');
 
-        $projectIds = $idsIn('project_id');
+        $enquiryIds = $activities
+            ->where('action', LeadActivity::EnquiredAgain)
+            ->where('field', 'lead_enquiry_id')
+            ->pluck('to_value')
+            ->map(fn ($id) => (int) $id);
+
+        $this->enquiries = $enquiryIds->isEmpty() ? collect() : LeadEnquiry::whereIn('id', $enquiryIds)->get()->keyBy('id');
+
+        $projectIds = $idsIn('project_id')->merge($this->enquiries->pluck('project_id')->filter())->unique()->values();
         $this->projects = $projectIds->isEmpty() ? collect() : Project::withTrashed()
             ->whereIn('id', $projectIds)
             ->get(['id', 'name'])

@@ -111,11 +111,12 @@ class ProcessMetaLead implements ShouldQueue
                 projectId: $routing['project_id'],
                 holderId: $routing['holder_id'],
                 formId: $routing['form_id'],
+                formLabel: $routing['form_name'] ?? null,
             );
 
             match ($outcome['result']) {
                 IncomingLeadService::DUPLICATE => $log->duplicate($this->provider, $this->leadgenId, $outcome['message'], $form),
-                IncomingLeadService::REPEAT => $log->repeatEnquiry($this->provider, $this->leadgenId, $outcome['message'], $form),
+                IncomingLeadService::REPEAT => $log->repeatEnquiry($this->provider, $this->leadgenId, $outcome['message'], $form, $outcome['lead']->trashed() ? null : $outcome['lead']),
                 default => $log->created($this->provider, $this->leadgenId, $outcome['lead'], $form, countAsReceived: ! $this->isTestRun),
             };
 

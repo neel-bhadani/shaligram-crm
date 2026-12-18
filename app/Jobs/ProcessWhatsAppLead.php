@@ -274,13 +274,14 @@ class ProcessWhatsAppLead implements ShouldQueue
             formId: $routing['routed'] ? $routing['route']->form_id : null,
             // tag routing off: a number already on any project is that lead's repeat
             repeatOnAnyProject: ! $this->tagRouting(),
+            formLabel: $routing['routed'] ? $routing['form_name'] : null,
         );
 
         $form = $this->form($routing);
 
         match ($outcome['result']) {
             IncomingLeadService::DUPLICATE => $log->duplicate(self::PROVIDER, $externalId, $outcome['message'], $form),
-            IncomingLeadService::REPEAT => $log->repeatEnquiry(self::PROVIDER, $externalId, $outcome['message'], $form, $this->tagRouting() ? null : $outcome['lead']),
+            IncomingLeadService::REPEAT => $log->repeatEnquiry(self::PROVIDER, $externalId, $outcome['message'], $form, $outcome['lead']->trashed() ? null : $outcome['lead']),
             default => $log->created(self::PROVIDER, $externalId, $outcome['lead'], $form + ['note' => $this->routingNote($routing)], countAsReceived: ! $this->isTestRun),
         };
 

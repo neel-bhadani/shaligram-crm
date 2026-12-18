@@ -55,6 +55,7 @@ const ICONS = {
   automation: 'M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z',
   whatsapp: 'M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 011.037-.443 48.282 48.282 0 005.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z',
   history: 'M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z',
+  enquired_again: 'M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3',
 }
 
 // the stage an entry lands on colours it, exactly as StageBadge colours that
@@ -62,7 +63,8 @@ const ICONS = {
 const color = s => props.stageColors[s] ?? '#8A94A0'
 
 const tint = e => {
-  const c = e.to_stage ? color(e.to_stage) : '#64748B'
+  // a repeat enquiry wears the violet of the dashboard's Repeat enquiries card
+  const c = e.to_stage ? color(e.to_stage) : (e.kind === 'enquired_again' ? '#7C3AED' : '#64748B')
 
   return { color: c, backgroundColor: c + '18' }
 }

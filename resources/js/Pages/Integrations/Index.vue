@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import FacebookSettingsModal from '@/Components/FacebookSettingsModal.vue'
 import WhatsAppSettingsModal from '@/Components/WhatsAppSettingsModal.vue'
@@ -236,6 +236,7 @@ const unmappedForms = computed(() =>
             <td class="px-4 py-2.5 text-slate-600">
               <span v-if="e.form_name" class="block text-xs text-slate-500">Form: {{ e.form_name }}</span>
               <span class="break-words">{{ e.message }}</span>
+              <Link v-if="e.lead_url" :href="e.lead_url" class="ml-1 text-xs font-semibold text-teal-700 underline hover:text-teal-800">Open lead</Link>
               <span v-if="e.external_id" class="mt-0.5 block font-mono text-[11px] text-slate-400">
                 {{ e.external_id }}
               </span>
@@ -261,7 +262,9 @@ const unmappedForms = computed(() =>
           <p class="text-xs font-medium text-slate-700">
             {{ e.provider_name }}<template v-if="e.form_name"> · {{ e.form_name }}</template>
           </p>
-          <p class="mt-0.5 break-words text-xs text-slate-500">{{ e.message }}</p>
+          <p class="mt-0.5 break-words text-xs text-slate-500">{{ e.message }}
+            <Link v-if="e.lead_url" :href="e.lead_url" class="ml-1 font-semibold text-teal-700 underline hover:text-teal-800">Open lead</Link>
+          </p>
         </div>
       </div>
     </div>
