@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import Modal from '@/Components/Modal.vue'
 import StageBadge from '@/Components/StageBadge.vue'
+import RepeatEnquiryBadge from '@/Components/RepeatEnquiryBadge.vue'
 
 /*
  | The sign-in modal: what is owed today, said once.
@@ -95,6 +96,7 @@ const when = row => row.at ? (row.earlier ? stamp(row.at) : clock(row.at)) : 'â€
             <span class="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
               <span class="w-20 shrink-0 text-xs tabular-nums text-slate-500">{{ row.mobile ?? 'â€”' }}</span>
               <StageBadge v-if="row.stage" :stage="row.stage" />
+              <RepeatEnquiryBadge :info="row.repeat_enquiry" />
             </span>
           </li>
         </ul>

@@ -50,6 +50,8 @@ class LeadListQuery
             // — and "activity": created, or a visit, booking or loss, in the
             // window — see LeadOutcomeEvents::createdOrReachedBetween()
             'date_basis' => ['sometimes', 'string', 'in:created,lost,stage,activity'],
+            // the "Repeat enquiry" chip: leads with an open repeat enquiry, any stage
+            'repeat' => ['sometimes', 'in:1'],
         ] + $this->losses->rules() + $this->dateRangeRules();
     }
 
@@ -124,11 +126,13 @@ class LeadListQuery
         // marked lost in the window IS the Lost filter — a lead reopened since
         // was still lost then, and the report counts it
         if ($this->losses->byLossDate($filters, $from)) {
-            return $this->withoutStage($user, $filters);
+            return $this->withoutStage($user, $filters)
+                ->when($filters['repeat'] ?? null, fn ($q) => $q->whereHas('openEnquiries'));
         }
 
         return $this->withoutStage($user, $filters)
             ->when($filters['stage'] ?? null, fn ($q, $v) => $q->where('stage', $v))
+            ->when($filters['repeat'] ?? null, fn ($q) => $q->whereHas('openEnquiries'))
             // the lead's current reason: a question about where it stands now
             ->tap(fn ($q) => $this->losses->whereReason($q, 'reason', $filters['reason'] ?? null));
     }

@@ -100,6 +100,8 @@ class LeadController extends Controller
                  */
                 'channelPartner:id,name,parent_id',
                 'channelPartner.parent:id,name',
+                // the "Repeat enquiry" label beside the stage
+                'openEnquiries:id,lead_id,source,enquired_at',
             ])
             ->latest()
             // Carry this view’s filters so another tab cannot change pagination results.
@@ -108,6 +110,8 @@ class LeadController extends Controller
         return Inertia::render('Leads/Index', [
             'leads' => $leads,
             'stageCounts' => $this->stageCounts($base),
+            // the "Repeat enquiry" chip after the stage chips: same filters, any stage
+            'repeatCount' => $base()->whereHas('openEnquiries')->count(),
             'filters' => $this->withRangeWord($filters),
             'options' => $this->options($user),
             // the bulk WhatsApp send, admin only: the same tag list, in the
@@ -246,6 +250,7 @@ class LeadController extends Controller
                 'channelPartner.parent:id,name',
                 'pendingTodo',
                 'completedTodos.completer:id,first_name,last_name',
+                'openEnquiries:id,lead_id,source,enquired_at',
             ])->append(['residence_type_labels', 'preferred_floor_labels']),
             // beside `lead`, never inside it: `lead` is exactly what it was
             // before the timeline existed, and every key the modal reads from

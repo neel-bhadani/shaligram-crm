@@ -102,6 +102,8 @@ class TodoController extends Controller
                  */
                 'lead:id,first_name,middle_name,last_name,mobile_number,alternate_mobile_number,stage,project_id,stage_changed_at,created_at,not_connected_count,assigned_to,assigned_role',
                 'lead.project:id,name',
+                // the "Repeat enquiry" label beside the stage
+                'lead.openEnquiries:id,lead_id,source,enquired_at',
                 // role too: the Handled by column stacks it under the name
                 'owner:id,first_name,last_name,role',
                 'completer:id,first_name,last_name',

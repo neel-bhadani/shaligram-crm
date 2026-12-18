@@ -8,6 +8,7 @@ import DateRangePicker from '@/Components/DateRangePicker.vue'
 import FunnelChart from '@/Components/FunnelChart.vue'
 import KpiTile from '@/Components/KpiTile.vue'
 import StageBadge from '@/Components/StageBadge.vue'
+import RepeatEnquiryBadge from '@/Components/RepeatEnquiryBadge.vue'
 import TileHeader from '@/Components/TileHeader.vue'
 import CompleteTaskModal from '@/Components/CompleteTaskModal.vue'
 import CallButtons from '@/Components/CallButtons.vue'
@@ -958,7 +959,7 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
     -->
     <div v-if="repeatEnquiries.total > 0" class="tile mb-3 overflow-hidden">
       <TileHeader title="Repeat enquiries" :count="repeatEnquiries.total"
-                  note="Customers who enquired again — not moved by the date range" />
+                  note="Customers who enquired again. Clears when the stage changes — not moved by the date range" />
 
       <div class="card-scroll max-h-[22rem] overflow-y-auto overscroll-contain">
         <div class="divide-y divide-slate-100">
@@ -984,7 +985,11 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
                         text-xs text-slate-500 sm:col-span-1 lg:col-span-2 xl:col-span-1">
               <span class="w-20 shrink-0 tabular-nums">{{ r.lead.mobile_number ?? '—' }}</span>
 
-              <span class="w-[10.25rem] shrink-0"><StageBadge :stage="r.lead.stage" /></span>
+              <!-- the label wraps under the stage inside the same fixed box, so
+                   the columns after it stay where they are on every row -->
+              <span class="flex w-[10.25rem] shrink-0 flex-wrap items-center gap-1">
+                <StageBadge :stage="r.lead.stage" /><RepeatEnquiryBadge :info="r.lead.repeat_enquiry" />
+              </span>
 
               <span v-if="isAdmin" class="min-w-0 flex-1 basis-32 truncate text-slate-400"
                     :title="assignee(r)">{{ assignee(r) }}</span>
@@ -1014,15 +1019,18 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
               <button v-else type="button"
                       class="btn whitespace-nowrap px-2.5 py-1.5 text-xs"
                       :disabled="handling === r.id"
-                      title="This lead has no follow-up to update"
-                      @click="markHandled(r)">Mark handled</button>
+                      title="Clear the Repeat enquiry label without changing the stage"
+                      @click="markHandled(r)">Mark done</button>
             </div>
           </div>
         </div>
 
-        <p v-if="repeatEnquiries.total > repeatEnquiries.rows.length"
-           class="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">
-          Showing the newest {{ repeatEnquiries.rows.length }} of {{ repeatEnquiries.total }}.
+        <p class="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">
+          <template v-if="repeatEnquiries.total > repeatEnquiries.rows.length">
+            Showing the newest {{ repeatEnquiries.rows.length }} of {{ repeatEnquiries.total }} —
+          </template>
+          <Link :href="route('leads.index', { reset: 1, repeat: 1 })" class="underline hover:text-teal-700">
+            View all on the Leads page</Link>
         </p>
       </div>
     </div>
@@ -1110,8 +1118,9 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
                           text-xs text-slate-500 sm:col-span-1 lg:col-span-2 xl:col-span-1">
                 <span class="w-20 shrink-0 tabular-nums">{{ leadMobile(t) }}</span>
 
-                <span class="w-[10.25rem] shrink-0">
+                <span class="flex w-[10.25rem] shrink-0 flex-wrap items-center gap-1">
                   <StageBadge v-if="t.lead" :stage="t.lead.stage" />
+                  <RepeatEnquiryBadge :info="t.lead?.repeat_enquiry" />
                 </span>
 
                 <!-- admin only, and for everyone else the element is not there

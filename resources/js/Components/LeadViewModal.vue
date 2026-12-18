@@ -1,9 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import axios from 'axios'
-import { Head } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
 import Modal from './Modal.vue'
 import StageBadge from './StageBadge.vue'
+import RepeatEnquiryBadge from './RepeatEnquiryBadge.vue'
 import MissingContactBadge from './MissingContactBadge.vue'
 import CallButtons from './CallButtons.vue'
 import LeadActivityTimeline from './LeadActivityTimeline.vue'
@@ -73,6 +74,23 @@ async function load() {
 
 watch(() => props.show, () => load())
 
+/*
+ | "Mark done" beside the Repeat enquiry label: clears it without moving the
+ | stage, for a lead that will not move — a booked one, say. Then the popup
+ | and the page under it are read again, so the label goes from both.
+ */
+const markingDone = ref(false)
+async function markRepeatDone() {
+  markingDone.value = true
+  try {
+    await axios.post(route('leads.enquiries.handled', lead.value.id))
+    await load()
+    router.reload({ preserveScroll: true, preserveState: true })
+  } finally {
+    markingDone.value = false
+  }
+}
+
 // shown whenever ANY stage's desk has somebody to offer, not only the one the
 // lead happens to be sitting in right now — see LeadController::reassignCandidates()
 const canReassign = computed(() => Object.values(reassignCandidates.value).some(list => list.length))
@@ -113,7 +131,15 @@ const fmt = v => v ? new Date(v).toLocaleString('en-IN',
                <span v-if="brokerLabel(lead)" class="text-slate-400">· {{ brokerLabel(lead) }}</span>
              </dd></div>
         <div><dt class="text-[11px] font-semibold text-slate-400">Stage</dt>
-             <dd class="mt-0.5"><StageBadge :stage="lead.stage" /></dd></div>
+             <dd class="mt-0.5 flex flex-wrap items-center gap-1.5">
+               <StageBadge :stage="lead.stage" />
+               <template v-if="lead.repeat_enquiry">
+                 <RepeatEnquiryBadge :info="lead.repeat_enquiry" />
+                 <button type="button" class="btn-xs" :disabled="markingDone"
+                         title="Clear the Repeat enquiry label without changing the stage"
+                         @click="markRepeatDone">Mark done</button>
+               </template>
+             </dd></div>
         <div><dt class="text-[11px] font-semibold text-slate-400">Owner</dt>
              <dd class="text-sm">{{ lead.owner?.display_name ?? '—' }}</dd></div>
         <div><dt class="text-[11px] font-semibold text-slate-400">Days in current stage</dt>

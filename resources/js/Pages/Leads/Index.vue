@@ -4,6 +4,7 @@ import { Link, router, usePage } from '@inertiajs/vue3'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import MissingContactBadge from '@/Components/MissingContactBadge.vue'
 import StageBadge from '@/Components/StageBadge.vue'
+import RepeatEnquiryBadge from '@/Components/RepeatEnquiryBadge.vue'
 import LeadFormModal from '@/Components/LeadFormModal.vue'
 import LeadViewModal from '@/Components/LeadViewModal.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
@@ -20,6 +21,8 @@ const props = defineProps({
   options: Object,
   // the stage breakdown of this list, every filter applied except stage
   stageCounts: Object,
+  // leads with an open repeat enquiry, under the same filters as the chips
+  repeatCount: { type: Number, default: 0 },
   // the tags a bulk WhatsApp send can pick from; empty for anyone not admin
   whatsappTags: { type: Array, default: () => [] },
 })
@@ -41,6 +44,8 @@ const f = reactive({
   search: props.filters.search ?? '',
   // set by the chips now, not by a dropdown
   stage: props.filters.stage ?? '',
+  // the "Repeat enquiry" chip: '1' or ''
+  repeat: props.filters.repeat ?? '',
   project_id: props.filters.project_id ?? '',
   source: props.filters.source ?? '',
   // where the leads report's "By channel partner" rows drill through to
@@ -136,14 +141,41 @@ const clearFilters = () => {
  | reads, so a chip and a badge for one stage are the same colour. All has none:
  | it is not a stage, and it is styled from the palette's slate instead.
  */
+/*
+ | After the stages, "Repeat enquiry": leads with an open repeat enquiry, at any
+ | stage — the sub-stage label as a filter. It is one of the row's choices, so
+ | picking it lets go of a stage and picking a stage lets go of it. Violet, the
+ | label's own colour. Its count is not part of All, which is summed from the
+ | stages.
+ */
+const REPEAT = '__repeat'
+
 const chips = computed(() => [
   { key: '', label: 'All', value: props.stageCounts.total, color: null },
   ...props.stageCounts.bars.map(bar => ({ ...bar, color: props.options.stageColors[bar.key] })),
+  { key: REPEAT, label: 'Repeat enquiry', value: props.repeatCount, color: '#7C3AED' },
 ])
+
+const activeChip = computed(() => f.repeat ? REPEAT : f.stage)
 
 /** Clicking the active chip clears the filter, exactly as All does. */
 const setStage = key => {
+  if (key === REPEAT) {
+    filters.silently(() => {
+      f.repeat = f.repeat ? '' : '1'
+      f.stage = ''
+      // the Lost-only filters go with the stage, as they do below
+      f.date_basis = ['stage', 'activity'].includes(f.date_basis) ? f.date_basis : ''
+      f.reason = ''
+    })
+    filters.cancel()
+    push()
+
+    return
+  }
+
   filters.silently(() => {
+    f.repeat = ''
     f.stage = f.stage === key ? '' : key
     // Marked lost is where Lost starts; Stage updated and a report's activity
     // basis stay put; anything else goes back to Created
@@ -351,7 +383,7 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
         The strip itself is FilterChips, shared with the To-do page so the two
         cannot drift apart.
       -->
-      <FilterChips :chips="chips" :active="f.stage" @select="setStage" />
+      <FilterChips :chips="chips" :active="activeChip" @select="setStage" />
 
       <div v-if="canBulk && leads.total" class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2 sm:px-4">
         <span class="text-xs text-slate-500">WhatsApp a tag to</span>
@@ -407,7 +439,9 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
             </td>
             <td class="whitespace-nowrap px-2 py-3">{{ l.mobile_number }}<MissingContactBadge :lead="l" class="!whitespace-normal" />
               <div v-if="l.alternate_mobile_number" class="text-xs text-slate-400">{{ l.alternate_mobile_number }}</div></td>
-            <td class="px-2 py-3"><StageBadge :stage="l.stage" /></td>
+            <td class="px-2 py-3">
+              <div class="flex flex-col items-start gap-1"><StageBadge :stage="l.stage" /><RepeatEnquiryBadge :info="l.repeat_enquiry" /></div>
+            </td>
             <td class="px-2 py-3">{{ l.project?.name }}</td>
             <td class="px-2 py-3">
               {{ options.sources[l.source] }}
@@ -450,7 +484,10 @@ const requirementsLine = (l, maxTypes = 3, maxFloors = 5) => {
                 <div v-if="requirementsLine(l)" class="truncate text-xs text-slate-400"
                      :title="requirementsLine(l, Infinity, Infinity)">{{ requirementsLine(l) }}</div>
               </div>
-              <StageBadge :stage="l.stage" />
+              <div class="flex flex-wrap items-center gap-1 sm:flex-col sm:items-end">
+                <StageBadge :stage="l.stage" />
+                <RepeatEnquiryBadge :info="l.repeat_enquiry" />
+              </div>
             </div>
           </div>
 

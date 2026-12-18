@@ -263,7 +263,7 @@ class RepeatEnquiryTest extends TestCase
             ->where('repeatEnquiries.total', 0));
     }
 
-    public function test_repeats_group_until_a_follow_up_is_logged_and_show_again_after(): void
+    public function test_repeats_group_until_the_stage_changes_and_show_again_after(): void
     {
         $lead = $this->lead('site_visit_done', $this->sam);
         $todo = $this->pendingTodo($lead);
@@ -279,10 +279,23 @@ class RepeatEnquiryTest extends TestCase
             ->where('repeatEnquiries.rows.0.times', 2)
             ->where('repeatEnquiries.rows.0.source', 'whatsapp'));
 
+        // an Update that leaves the stage where it is keeps the label
         Carbon::setTestNow(now()->addMinutes(5));
         $this->actingAs($this->sam)->post(route('todos.complete', $todo), [
             'stage' => 'site_visit_done',
             'remarks' => 'Spoke to them about the enquiry.',
+            'follow_up_at' => now()->addDay()->format('Y-m-d H:i'),
+            'follow_up_type' => 'call',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(2, LeadEnquiry::open()->count());
+        $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('repeatEnquiries.rows.0.times', 2));
+
+        // moving the stage clears it
+        $this->actingAs($this->sam)->post(route('todos.complete', $lead->pendingTodo), [
+            'stage' => 'connected',
+            'remarks' => 'Back to square one.',
             'follow_up_at' => now()->addDay()->format('Y-m-d H:i'),
             'follow_up_type' => 'call',
         ])->assertSessionHasNoErrors();
