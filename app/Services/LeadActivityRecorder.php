@@ -214,6 +214,16 @@ class LeadActivityRecorder
         );
     }
 
+    /**
+     * The customer enquired again from an integration — see
+     * IncomingLeadService. Written before anything the enquiry causes, so a
+     * reopen's stage change follows it on the timeline.
+     */
+    public function enquiredAgain(Lead $lead, ?int $userId, string $source, ?string $remark = null): void
+    {
+        $this->write($lead, $userId, LeadActivity::EnquiredAgain, 'source', to: $source, remark: $remark);
+    }
+
     private function write(
         Lead|int $lead,
         ?int $userId,

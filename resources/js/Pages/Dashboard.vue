@@ -12,6 +12,7 @@ import TileHeader from '@/Components/TileHeader.vue'
 import CompleteTaskModal from '@/Components/CompleteTaskModal.vue'
 import CallButtons from '@/Components/CallButtons.vue'
 import FollowUpModal from '@/Components/FollowUpModal.vue'
+import LeadViewModal from '@/Components/LeadViewModal.vue'
 import { useFilterVisit } from '@/composables/useFilterVisit.js'
 
 const props = defineProps({
@@ -22,6 +23,8 @@ const props = defineProps({
   // owed — see the notice block further down
   todayDigest: { type: Object, default: null },
   followUps: Object,
+  // { rows, total } — one row per lead with an open repeat enquiry
+  repeatEnquiries: { type: Object, default: () => ({ rows: [], total: 0 }) },
   // { stage, source, reached } — '' for each one that is off
   filters: { type: Object, default: () => ({ stage: '', source: '', reached: '' }) },
   options: Object,
@@ -741,6 +744,37 @@ const panels = computed(() => [
   },
 ])
 
+/* ---------------- repeat enquiries ---------------- */
+
+/*
+ | "Today 10:18 am" for this morning, "12 Dec, 4:01 pm" for anything older:
+ | the day only when it is not today.
+ */
+const enquiredWhen = v => {
+  if (!v) return '—'
+  const d = new Date(v)
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase()
+
+  return d.toDateString() === new Date().toDateString()
+    ? `Today ${time}`
+    : `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`
+}
+
+const viewOpen = ref(false)
+const viewId = ref(null)
+const openLead = r => { viewId.value = r.lead.id; viewOpen.value = true }
+
+// a booked lead has no follow-up to update, so its row is closed by hand
+const handling = ref(null)
+const markHandled = r => {
+  handling.value = r.id
+  router.post(route('leads.enquiries.handled', r.id), {}, {
+    preserveScroll: true,
+    preserveState: true,
+    onFinish: () => { handling.value = null; cleanUrl() },
+  })
+}
+
 /* ---------------- logging a call ---------------- */
 
 const completeOpen = ref(false)
@@ -787,7 +821,7 @@ const stopSuccess = router.on('success', () => {
    | a live count, and re-requesting it would make the server think it had been
    | shown a second time.
    */
-  router.reload({ only: ['cards', 'charts', 'followUps'], onFinish: cleanUrl })
+  router.reload({ only: ['cards', 'charts', 'followUps', 'repeatEnquiries'], onFinish: cleanUrl })
 })
 
 onBeforeUnmount(() => { stopBefore(); stopSuccess() })
@@ -916,6 +950,84 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
     </div>
 
     <!--
+      Customers who enquired again and have not been followed up since. Full
+      width above the two work lists, and only when there is one: an empty
+      card here would be a fifth "nothing to do". The rows are the Due today
+      rows with the enquiry's own details added; the list scrolls inside a
+      fixed maximum height.
+    -->
+    <div v-if="repeatEnquiries.total > 0" class="tile mb-3 overflow-hidden">
+      <TileHeader title="Repeat enquiries" :count="repeatEnquiries.total"
+                  note="Customers who enquired again — not moved by the date range" />
+
+      <div class="card-scroll max-h-[22rem] overflow-y-auto overscroll-contain">
+        <div class="divide-y divide-slate-100">
+          <div v-for="r in repeatEnquiries.rows" :key="r.id"
+               class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2
+                      border-l border-l-violet-500 px-4 py-3 transition-colors hover:bg-slate-50/70
+                      sm:grid-cols-[minmax(0,1fr)_11rem] sm:gap-y-1.5 sm:px-5
+                      lg:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_11rem]">
+
+            <!-- line 1: name, opening the lead; when they enquired again -->
+            <div class="min-w-0">
+              <button type="button" class="block max-w-full truncate text-left text-sm font-semibold hover:text-teal-700 hover:underline"
+                      :title="r.lead.full_name" @click="openLead(r)">{{ r.lead.full_name }}</button>
+            </div>
+
+            <div class="whitespace-nowrap text-right text-xs tabular-nums text-slate-500"
+                 :title="r.source_label ? `Enquired again via ${r.source_label}` : 'Enquired again'">
+              {{ enquiredWhen(r.enquired_at) }}
+            </div>
+
+            <!-- line 2: the Due today detail line, then what the enquiry adds -->
+            <div class="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1
+                        text-xs text-slate-500 sm:col-span-1 lg:col-span-2 xl:col-span-1">
+              <span class="w-20 shrink-0 tabular-nums">{{ r.lead.mobile_number ?? '—' }}</span>
+
+              <span class="w-[10.25rem] shrink-0"><StageBadge :stage="r.lead.stage" /></span>
+
+              <span v-if="isAdmin" class="min-w-0 flex-1 basis-32 truncate text-slate-400"
+                    :title="assignee(r)">{{ assignee(r) }}</span>
+
+              <span class="flex flex-wrap items-center gap-1.5 basis-full sm:basis-auto">
+                <span v-if="r.source_label"
+                      class="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {{ r.source_label }}
+                </span>
+                <span v-if="r.reopened"
+                      class="whitespace-nowrap rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200">
+                  Reopened
+                </span>
+                <span v-if="r.times > 1" class="whitespace-nowrap text-[11px] font-semibold text-slate-600">
+                  Enquired {{ r.times }} times
+                </span>
+              </span>
+            </div>
+
+            <div class="col-span-2 flex items-center justify-end gap-1.5 sm:col-span-1 lg:col-span-2 xl:col-span-1">
+              <CallButtons v-if="r.lead.mobile_number" compact
+                           class="[&>a]:py-1.5" :mobile="r.lead.mobile_number" />
+
+              <button v-if="r.todo" type="button"
+                      class="btn whitespace-nowrap px-2.5 py-1.5 text-xs"
+                      @click="openComplete(r.todo)">Update</button>
+              <button v-else type="button"
+                      class="btn whitespace-nowrap px-2.5 py-1.5 text-xs"
+                      :disabled="handling === r.id"
+                      title="This lead has no follow-up to update"
+                      @click="markHandled(r)">Mark handled</button>
+            </div>
+          </div>
+        </div>
+
+        <p v-if="repeatEnquiries.total > repeatEnquiries.rows.length"
+           class="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">
+          Showing the newest {{ repeatEnquiries.rows.length }} of {{ repeatEnquiries.total }}.
+        </p>
+      </div>
+    </div>
+
+    <!--
       Row 4 — the two work lists, equal weight, and unchanged.
 
       Same queries, same rows, same Log call buttons. Side by side from lg up
@@ -1039,6 +1151,10 @@ onBeforeUnmount(() => { stopBefore(); stopSuccess() })
     <!-- the same modal the To-do page uses, and the same endpoint behind it -->
     <CompleteTaskModal :show="completeOpen" :todo="active" :options="options"
                        @close="completeOpen = false" />
+
+    <!-- a Repeat enquiries row's name opens the lead, as on the Calendar -->
+    <LeadViewModal :show="viewOpen" :lead-id="viewId" :options="options" :allow-edit="false"
+                   @close="viewOpen = false" />
 
     <!--
       The sign-in modal. Teleported to the body by Modal.vue, so where it sits

@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Integration;
 use App\Models\Lead;
+use App\Models\LeadEnquiry;
 use App\Models\User;
+use App\Support\CrmTaxonomy;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +33,7 @@ class IncomingLeadService
         private LeadFollowUpService $followUps,
         private LeadAssignmentService $assignment,
         private AlertService $alerts,
+        private LeadActivityRecorder $activities,
     ) {}
 
     /** Where every imported lead starts: nobody has spoken to them yet. */
@@ -58,12 +61,18 @@ class IncomingLeadService
      *
      * `$repeatOnAnyProject` widens the repeat check from this project to every
      * project: a number with a live lead anywhere is a repeat enquiry on the
-     * most recently active one, and its owner is alerted. The 11za job asks
-     * for it while tag routing is off, when every lead lands on one holding
-     * project and the customer may already have been moved to their real one.
+     * most recently active one. The 11za job asks for it while tag routing is
+     * off, when every lead lands on one holding project and the customer may
+     * already have been moved to their real one.
+     *
+     * A repeat enquiry on a lead that is not deleted is recorded — a
+     * `lead_enquiries` row and a line on the lead's history — and its owner
+     * is alerted; a lost lead is reopened as a fresh one first. See
+     * enquiredAgain(). `$formLabel` is the form or campaign it came through,
+     * kept on that row.
      *
      * @param  array{first_name: string, last_name: string, mobile_number: ?string, email: ?string}  $attributes
-     * @return array{result: string, lead: ?Lead, message: string}
+     * @return array{result: string, lead: ?Lead, message: string, reopened?: bool}
      */
     public function import(
         Integration $integration,
@@ -74,6 +83,7 @@ class IncomingLeadService
         ?int $holderId = null,
         ?string $formId = null,
         bool $repeatOnAnyProject = false,
+        ?string $formLabel = null,
     ): array {
         $projectId ??= (int) $integration->setting('default_project_id');
         $holder = User::find($holderId ?? $integration->setting('assign_to_user_id'));
@@ -105,10 +115,23 @@ class IncomingLeadService
         $lockKey = $attributes['mobile_number'] ?? "external:{$externalId}";
 
         $outcome = Cache::lock("incoming-lead:{$projectId}:{$lockKey}", 30)
-            ->block(10, fn () => $this->importOnce($externalId, $attributes + ['source_form_id' => $formId], $projectId, $holder, $source, $repeatOnAnyProject));
+            ->block(10, function () use ($externalId, $attributes, $formId, $projectId, $holder, $source, $repeatOnAnyProject, $formLabel) {
+                $outcome = $this->importOnce($externalId, $attributes + ['source_form_id' => $formId], $projectId, $holder, $source, $repeatOnAnyProject);
 
-        if ($repeatOnAnyProject && $outcome['result'] === self::REPEAT) {
-            $this->alertRepeat($outcome['lead'], $source);
+                // under the same lock, so two enquiries at once reopen a lost lead once
+                if ($outcome['result'] === self::REPEAT && ! $outcome['lead']->trashed()) {
+                    $outcome['reopened'] = $this->enquiredAgain($outcome['lead'], $source, $projectId, $holder, $formLabel);
+
+                    if ($outcome['reopened']) {
+                        $outcome['message'] .= ' It was lost, so it was reopened as fresh.';
+                    }
+                }
+
+                return $outcome;
+            });
+
+        if ($outcome['result'] === self::REPEAT) {
+            $this->alertRepeat($outcome['lead'], $source, $outcome['reopened'] ?? false);
         }
 
         if ($outcome['result'] === 'created' && $outcome['lead']->mobile_number === null && filled($outcome['lead']->email)) {
@@ -257,21 +280,85 @@ class IncomingLeadService
         return ['result' => 'created', 'lead' => $lead, 'message' => "Lead #{$lead->id} created."];
     }
 
-    /** A customer who already has a lead has enquired again: tell its owner. */
-    private function alertRepeat(Lead $lead, string $source): void
+    /**
+     * Record a repeat enquiry on a lead that is not deleted, and reopen it if
+     * it was lost.
+     *
+     * The history line and the `lead_enquiries` row are written together,
+     * before anything the enquiry causes. A lost lead then goes back to
+     * STAGE exactly as a new incoming lead would arrive: the owner
+     * assignment->ownerFor() gives a new lead, and the same Call follow-up
+     * due now — see LeadFollowUpService::reopen(). Any other stage, booked
+     * included, is left as it is: stage, owner and follow-ups.
+     *
+     * @return bool whether the lead was reopened
+     */
+    private function enquiredAgain(Lead $lead, string $source, int $projectId, User $holder, ?string $formLabel): bool
     {
-        if ($lead->trashed() || ! $lead->owner) {
+        // the lead-source label, as the panel and the history print it
+        $from = CrmTaxonomy::sourceLabel($source);
+
+        $enquiry = DB::transaction(function () use ($lead, $source, $projectId, $formLabel) {
+            // locked like every other writer of the lead's history
+            Lead::whereKey($lead->id)->lockForUpdate()->first();
+
+            $this->activities->enquiredAgain($lead, null, $source, filled($formLabel) ? "Form: {$formLabel}" : null);
+
+            return LeadEnquiry::create([
+                'lead_id' => $lead->id,
+                'source' => $source,
+                'project_id' => $projectId,
+                'form_name' => filled($formLabel) ? mb_substr($formLabel, 0, 255) : null,
+                'enquired_at' => now(),
+            ]);
+        });
+
+        if ($lead->fresh()?->stage !== 'lost') {
+            return false;
+        }
+
+        $owner = $this->assignment->ownerFor(self::STAGE, $holder, $lead->project_id);
+
+        $reopened = $this->followUps->asSystem(fn () => $this->followUps->reopen(
+            $lead,
+            $owner,
+            self::STAGE,
+            now(),
+            'call',
+            "Lost earlier, enquired again via {$from}. Call as soon as possible.",
+            "Reopened: enquired again via {$from}",
+        ));
+
+        if ($reopened) {
+            $enquiry->update(['reopened' => true]);
+        }
+
+        return $reopened;
+    }
+
+    /**
+     * A customer who already has a lead has enquired again: tell its owner,
+     * or every admin when nobody active holds it.
+     */
+    private function alertRepeat(Lead $lead, string $source, bool $reopened): void
+    {
+        if ($lead->trashed()) {
             return;
         }
 
-        $this->alerts->raise(
-            recipient: $lead->owner,
-            type: 'lead_repeat_enquiry',
-            title: "{$lead->full_name} enquired again",
-            body: 'This customer enquired again through '.config("integrations.providers.$source.name", $source)
-                .". They are already your lead on {$lead->project?->name}.",
-            lead: $lead,
-        );
+        // reopening may have given it a new owner
+        $lead = $lead->fresh(['owner', 'project']);
+        $from = CrmTaxonomy::sourceLabel($source);
+
+        [$title, $body] = $reopened
+            ? ["{$lead->full_name} enquired again — reopened as Fresh",
+                "This customer was lost and has enquired again through {$from}. They are back as a fresh lead on {$lead->project?->name} with a call due now."]
+            : ["{$lead->full_name} enquired again via {$from}",
+                "This customer enquired again through {$from}. They are already a lead on {$lead->project?->name}."];
+
+        $lead->owner?->is_active
+            ? $this->alerts->raise(recipient: $lead->owner, type: 'lead_repeat_enquiry', title: $title, body: $body, lead: $lead)
+            : $this->alerts->raiseMany($this->alerts->admins(), 'lead_repeat_enquiry', $title, $body, $lead);
     }
 
     /**

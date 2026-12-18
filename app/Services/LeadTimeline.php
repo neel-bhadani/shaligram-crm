@@ -284,6 +284,11 @@ class LeadTimeline
                 'title' => $this->typeLabel($head->field).' cancelled',
                 'details' => [['label' => 'Was due', 'value' => $this->when($head->from_value)]],
             ],
+            LeadActivity::EnquiredAgain => [
+                'kind' => 'enquired_again',
+                'title' => 'Enquired again via '.$this->value('source', $head->to_value),
+                'remark' => $head->remark,
+            ],
             // an orphaned child, see group()
             default => [
                 'kind' => 'edit',

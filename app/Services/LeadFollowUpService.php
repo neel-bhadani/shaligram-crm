@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Lead;
+use App\Models\LeadEnquiry;
 use App\Models\Project;
 use App\Models\Todo;
 use App\Models\User;
@@ -241,7 +242,58 @@ class LeadFollowUpService
 
             $this->queueTrigger('stage_changed', $lead, ['stage' => $stage]);
 
+            // a follow-up logged after a repeat enquiry is what answers it
+            LeadEnquiry::markHandled($lead->id, $this->actorId());
+
             return $outcome;
+        });
+    }
+
+    /**
+     * A lost lead whose customer enquired again: back to `$stage` as a fresh
+     * lead, on `$owner`'s desk, with its first follow-up — see
+     * IncomingLeadService.
+     *
+     * A stage change through changeStage(), so the history row,
+     * `stage_changed_at`, the reset `not_connected_count` and the
+     * `stage_changed` trigger are exactly those of any other move to that
+     * stage; `lead_created` is not fired, because nothing was created. The
+     * loss reason stays on the history and is cleared from the lead. The new
+     * owner is written as part of the stage change, the way a handover is,
+     * and moves the follow-up with them.
+     *
+     * @return bool false when the lead, read under its lock, is no longer
+     *              lost — another enquiry reopened it first
+     */
+    public function reopen(
+        Lead $lead,
+        User $owner,
+        string $stage,
+        Carbon $when,
+        string $type,
+        string $todoRemarks,
+        string $historyRemark
+    ): bool {
+        return (bool) $this->operation(function () use ($lead, $owner, $stage, $when, $type, $todoRemarks, $historyRemark) {
+            if (Lead::whereKey($lead->id)->lockForUpdate()->value('stage') !== 'lost') {
+                return false;
+            }
+
+            $this->changeStage($lead, $stage, [], $when, $type, $todoRemarks, $historyRemark);
+
+            $lead = Lead::whereKey($lead->id)->lockForUpdate()->firstOrFail();
+            $lead->reason = null;
+            $lead->save();
+
+            $this->handoverDepth++;
+
+            try {
+                $this->assign($lead, $owner);
+            } finally {
+                $this->handoverDepth--;
+            }
+
+            return true;
         });
     }
 

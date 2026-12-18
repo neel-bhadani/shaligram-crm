@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportDataController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\LeadController;
+use App\Http\Controllers\LeadEnquiryController;
 use App\Http\Controllers\LeadImportController;
 use App\Http\Controllers\LeadWhatsAppController;
 use App\Http\Controllers\MessageQueueController;
@@ -58,6 +59,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/leads/{lead}/whatsapp', [LeadWhatsAppController::class, 'send'])->name('leads.whatsapp.send');
     Route::put('/leads/{lead}/whatsapp/opt-out', [LeadWhatsAppController::class, 'optOut'])->name('leads.whatsapp.opt-out');
     Route::post('/leads/{lead}/whatsapp/{message}/cancel', [LeadWhatsAppController::class, 'cancel'])->name('leads.whatsapp.cancel');
+    // the dashboard's Repeat enquiries panel; LeadPolicy@view is checked in the controller
+    Route::post('/leads/{lead}/enquiries/handled', [LeadEnquiryController::class, 'handled'])->name('leads.enquiries.handled');
     Route::post('/leads/check-duplicate', [LeadController::class, 'checkDuplicate'])
         ->name('leads.check-duplicate');
 

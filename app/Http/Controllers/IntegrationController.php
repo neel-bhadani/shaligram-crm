@@ -513,6 +513,8 @@ class IntegrationController extends Controller
     private function events(): array
     {
         return IntegrationEvent::recent(config('integrations.log_limit'))
+            // a deleted lead resolves to null, so its row gets no link
+            ->with('lead:id,first_name,middle_name,last_name,mobile_number,email')
             ->get()
             ->map(fn (IntegrationEvent $e) => [
                 'id' => $e->id,
@@ -524,6 +526,10 @@ class IntegrationController extends Controller
                 // false only for a lead created in the fallback project
                 'routed' => $e->routed,
                 'lead_id' => $e->lead_id,
+                // a repeat enquiry links to the lead it repeats, found the way an alert finds it
+                'lead_url' => $e->result === 'repeat_enquiry' && $e->lead
+                    ? route('leads.index', ['search' => $e->lead->mobile_number ?? $e->lead->email ?? $e->lead->full_name])
+                    : null,
                 'message' => $e->message,
                 // ISO with the offset; the page formats it in the browser's
                 // locale and the app timezone is Asia/Kolkata

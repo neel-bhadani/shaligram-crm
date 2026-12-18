@@ -50,6 +50,9 @@ class LeadActivity extends Model
     /** A pending follow-up was called off before it happened. `field` is its type, `from_value` is the datetime it was due. */
     public const FollowUpCancelled = 'follow_up_cancelled';
 
+    /** A customer who is already this lead enquired again. `field` is `source`, `to_value` the source key. */
+    public const EnquiredAgain = 'enquired_again';
+
     /* ---------------- children: part of the head before them ---------------- */
 
     /** The follow-up the action booked next. Same columns as FollowUpScheduled. */

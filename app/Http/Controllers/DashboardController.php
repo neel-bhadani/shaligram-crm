@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ResolvesFilters;
+use App\Models\Integration;
 use App\Models\Lead;
+use App\Models\LeadEnquiry;
+use App\Models\Project;
 use App\Models\Todo;
 use App\Models\User;
 use App\Support\CrmTaxonomy;
@@ -205,6 +208,9 @@ class DashboardController extends Controller
                 'today' => $this->followUps($user, 'today', $cross),
                 'overdue' => $this->followUps($user, 'overdue', $cross),
             ],
+            // customers who enquired again and have not been followed up since;
+            // "right now" like the two panels above, so no date range
+            'repeatEnquiries' => fn () => $this->repeatEnquiries($user),
             /*
              | The cross-filter as the page holds it: three keys, empty string
              | for the ones that are off.
@@ -250,6 +256,10 @@ class DashboardController extends Controller
                 // CallButtons builds its tel: and wa.me hrefs from this
                 'countryCode' => config('crm.country_code'),
                 'roleLabels' => config('crm.role_labels'),
+                // LeadViewModal, opened from a Repeat enquiries row: Switch
+                // project lists these, and "Project not chosen" reads the id
+                'projects' => Project::orderBy('name')->get(['id', 'name']),
+                'whatsAppDefaultProjectId' => Integration::whatsAppDefaultProjectId(),
             ],
         ]);
     }
@@ -1028,6 +1038,80 @@ class DashboardController extends Controller
                 ->get()
                 ->all(),
             'total' => $query()->count(),
+        ];
+    }
+
+    /**
+     * The Repeat enquiries panel: one row per lead with an open enquiry,
+     * newest enquiry first, however many times it enquired since it was last
+     * followed up.
+     *
+     * Scoped by Lead::visibleTo() — an admin sees every row, anyone else the
+     * leads they may open. A deleted lead never has an open enquiry recorded,
+     * and one deleted afterwards drops out with the relation's own scope.
+     *
+     * `todo` is the lead's pending follow-up in the shape the Update button's
+     * CompleteTaskModal takes; a booked lead has none, and its row offers
+     * Mark handled instead.
+     *
+     * @return array{rows: list<array<string, mixed>>, total: int}
+     */
+    private function repeatEnquiries(User $user): array
+    {
+        $open = fn () => LeadEnquiry::open()->whereHas('lead', fn ($q) => $q->visibleTo($user));
+
+        $groups = $open()
+            ->selectRaw('lead_id, COUNT(*) as times, MAX(enquired_at) as last_enquired_at')
+            ->selectRaw('MAX(CASE WHEN reopened = 1 THEN 1 ELSE 0 END) as was_reopened')
+            ->groupBy('lead_id')
+            ->orderByDesc('last_enquired_at')
+            ->orderByDesc('lead_id')
+            ->limit(self::PANEL_ROWS)
+            ->get();
+
+        $leadIds = $groups->pluck('lead_id');
+
+        $leads = Lead::whereIn('id', $leadIds)
+            ->with(['owner:id,first_name,last_name,role', 'project:id,name'])
+            ->get(['id', 'first_name', 'middle_name', 'last_name', 'mobile_number', 'stage', 'stage_changed_at', 'created_at', 'not_connected_count', 'assigned_to', 'assigned_role', 'project_id'])
+            ->keyBy('id');
+
+        $todos = Todo::whereIn('lead_id', $leadIds)->pending()->get()->keyBy('lead_id');
+
+        // the source of each lead's newest open enquiry
+        $latest = LeadEnquiry::open()
+            ->whereIn('lead_id', $leadIds)
+            ->orderBy('enquired_at')
+            ->orderBy('id')
+            ->get(['lead_id', 'source'])
+            ->keyBy('lead_id');
+
+        $rows = $groups
+            ->filter(fn ($group) => $leads->has($group->lead_id))
+            ->map(function ($group) use ($leads, $todos, $latest) {
+                $lead = $leads[$group->lead_id];
+                $todo = $todos->get($lead->id);
+                $source = $latest->get($lead->id)?->source;
+
+                return [
+                    'id' => $lead->id,
+                    'lead' => $lead,
+                    'owner' => $lead->owner,
+                    // CompleteTaskModal's shape: the to-do with its lead on it
+                    'todo' => $todo ? ['id' => $todo->id, 'type' => $todo->type, 'scheduled_at' => $todo->scheduled_at, 'lead' => $lead] : null,
+                    'source' => $source,
+                    'source_label' => $source ? CrmTaxonomy::sourceLabel($source) : null,
+                    'enquired_at' => Carbon::parse($group->last_enquired_at)->toIso8601String(),
+                    'times' => (int) $group->times,
+                    'reopened' => (bool) $group->was_reopened,
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'rows' => $rows,
+            'total' => $open()->distinct()->count('lead_id'),
         ];
     }
 
