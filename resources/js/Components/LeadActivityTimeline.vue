@@ -63,7 +63,8 @@ const ICONS = {
 const color = s => props.stageColors[s] ?? '#8A94A0'
 
 const tint = e => {
-  const c = e.to_stage ? color(e.to_stage) : '#64748B'
+  // a repeat enquiry wears the violet of the dashboard's Repeat enquiries card
+  const c = e.to_stage ? color(e.to_stage) : (e.kind === 'enquired_again' ? '#7C3AED' : '#64748B')
 
   return { color: c, backgroundColor: c + '18' }
 }

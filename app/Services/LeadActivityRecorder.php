@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Lead;
 use App\Models\LeadActivity;
+use App\Models\LeadEnquiry;
 use App\Models\Todo;
 use App\Support\CrmTaxonomy;
 use Illuminate\Support\Arr;
@@ -218,10 +219,13 @@ class LeadActivityRecorder
      * The customer enquired again from an integration — see
      * IncomingLeadService. Written before anything the enquiry causes, so a
      * reopen's stage change follows it on the timeline.
+     *
+     * Points at the `lead_enquiries` row rather than copying it: the source,
+     * project and form the timeline prints are read from there.
      */
-    public function enquiredAgain(Lead $lead, ?int $userId, string $source, ?string $remark = null): void
+    public function enquiredAgain(Lead $lead, ?int $userId, LeadEnquiry $enquiry): void
     {
-        $this->write($lead, $userId, LeadActivity::EnquiredAgain, 'source', to: $source, remark: $remark);
+        $this->write($lead, $userId, LeadActivity::EnquiredAgain, 'lead_enquiry_id', to: $enquiry->id);
     }
 
     private function write(

@@ -302,18 +302,22 @@ class IncomingLeadService
             // locked like every other writer of the lead's history
             Lead::whereKey($lead->id)->lockForUpdate()->first();
 
-            $this->activities->enquiredAgain($lead, null, $source, filled($formLabel) ? "Form: {$formLabel}" : null);
-
-            return LeadEnquiry::create([
+            $enquiry = LeadEnquiry::create([
                 'lead_id' => $lead->id,
                 'source' => $source,
                 'project_id' => $projectId,
                 'form_name' => filled($formLabel) ? mb_substr($formLabel, 0, 255) : null,
                 'enquired_at' => now(),
             ]);
+
+            $this->activities->enquiredAgain($lead, null, $enquiry);
+
+            return $enquiry;
         });
 
         if ($lead->fresh()?->stage !== 'lost') {
+            $this->followUpIfNone($lead->fresh(), $holder, $from);
+
             return false;
         }
 
@@ -334,6 +338,37 @@ class IncomingLeadService
         }
 
         return $reopened;
+    }
+
+    /**
+     * An open lead that enquired again with nothing booked gets what a new
+     * incoming lead gets: a Call due now. Its owner keeps it; with nobody
+     * active holding it, it goes where a new lead at its stage would — the
+     * integration's holder or that stage's desk — and alertRepeat() tells
+     * them.
+     *
+     * A lead that already has a pending follow-up keeps it, date and all.
+     * A booked lead gets none: a closed lead has no next task anywhere in
+     * this application, and scheduleFollowUp() refuses one — its dashboard
+     * row offers Mark handled instead.
+     */
+    private function followUpIfNone(Lead $lead, User $holder, string $from): void
+    {
+        if ($lead->isTerminal() || $lead->todos()->where('status', 'pending')->exists()) {
+            return;
+        }
+
+        $this->followUps->asSystem(function () use ($lead, $holder, $from) {
+            if (! $lead->owner?->is_active) {
+                $owner = $this->assignment->ownerFor($lead->stage, $holder, $lead->project_id);
+
+                if ($owner) {
+                    $this->followUps->assign($lead, $owner);
+                }
+            }
+
+            $this->followUps->scheduleFollowUp($lead, now(), 'call', "Enquired again via {$from}");
+        });
     }
 
     /**

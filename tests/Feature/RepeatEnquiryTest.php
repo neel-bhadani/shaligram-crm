@@ -116,6 +116,110 @@ class RepeatEnquiryTest extends TestCase
             ->where('repeatEnquiries.rows.1.todo.id', fn ($id) => $id !== null));
     }
 
+    public function test_a_repeat_on_an_open_lead_with_no_follow_up_books_a_call_for_its_owner(): void
+    {
+        $lead = $this->lead('site_visit_done', $this->sam);
+
+        $this->facebook('lead-2');
+
+        $todo = Todo::where('lead_id', $lead->id)->where('status', 'pending')->sole();
+        $this->assertSame('call', $todo->type);
+        $this->assertSame($this->sam->id, $todo->assigned_to);
+        $this->assertTrue($todo->scheduled_at->equalTo(now()));
+        $this->assertSame('Enquired again via Facebook', $todo->remarks);
+        $this->assertNull($todo->created_by);
+
+        $lead->refresh();
+        $this->assertSame('site_visit_done', $lead->stage);
+        $this->assertSame($this->sam->id, $lead->assigned_to);
+        $this->assertSame($this->sam->id, Alert::where('lead_id', $lead->id)->sole()->user_id);
+
+        // the row's Update completes this follow-up
+        $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('repeatEnquiries.rows.0.todo.id', $todo->id));
+    }
+
+    public function test_a_repeat_on_a_lead_with_a_follow_up_leaves_it_alone(): void
+    {
+        $lead = $this->lead('site_visit_done', $this->sam);
+        $todo = $this->pendingTodo($lead);
+        $due = $todo->scheduled_at->toDateTimeString();
+
+        $this->facebook('lead-2');
+
+        $this->assertSame([$todo->id], Todo::where('lead_id', $lead->id)->where('status', 'pending')->pluck('id')->all());
+        $this->assertSame($due, $todo->refresh()->scheduled_at->toDateTimeString());
+        $this->assertSame(0, Todo::where('lead_id', $lead->id)->where('status', '!=', 'pending')->count());
+    }
+
+    public function test_two_repeats_before_handling_book_one_follow_up(): void
+    {
+        $lead = $this->lead('connected', $this->tia);
+
+        $this->facebook('lead-2');
+        Carbon::setTestNow(now()->addMinutes(5));
+        $this->whatsApp();
+
+        $this->assertSame(1, Todo::where('lead_id', $lead->id)->where('status', 'pending')->count());
+        $this->assertSame(2, LeadEnquiry::where('lead_id', $lead->id)->count());
+    }
+
+    public function test_a_repeat_on_a_lead_nobody_active_holds_books_the_call_for_its_new_owner(): void
+    {
+        $lead = $this->lead('connected', $this->tom);
+        $this->tom->update(['is_active' => false]);
+
+        $this->whatsApp();
+
+        // assigned as a new lead at this stage would be: the telecaller desk
+        $lead->refresh();
+        $this->assertSame($this->tia->id, $lead->assigned_to);
+
+        $todo = Todo::where('lead_id', $lead->id)->where('status', 'pending')->sole();
+        $this->assertSame($this->tia->id, $todo->assigned_to);
+        $this->assertSame('call', $todo->type);
+        $this->assertSame('Enquired again via WhatsApp', $todo->remarks);
+        $this->assertSame([$this->tia->id], Alert::where('lead_id', $lead->id)->pluck('user_id')->all());
+    }
+
+    public function test_a_booked_lead_gets_no_follow_up(): void
+    {
+        $lead = $this->lead('booking_done', $this->sam);
+
+        $this->facebook('lead-2');
+
+        $this->assertSame(0, Todo::where('lead_id', $lead->id)->count());
+        $this->actingAs($this->admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('repeatEnquiries.rows.0.id', $lead->id)
+            ->where('repeatEnquiries.rows.0.todo', null));
+    }
+
+    public function test_the_timeline_shows_each_enquiry_in_time_order(): void
+    {
+        $lead = $this->lead('lost', $this->sam);
+
+        $this->facebook('lead-2');
+        Carbon::setTestNow(now()->addMinutes(5));
+        $this->whatsApp();
+
+        $timeline = $this->actingAs($this->admin)->getJson(route('leads.show', $lead))->assertOk()->json('timeline');
+        $titles = array_column($timeline, 'title');
+
+        $first = array_search('Enquired again', $titles, true);
+        $this->assertNotFalse($first);
+        $this->assertSame('Stage changed', $titles[$first + 1], 'the reopen follows its enquiry');
+        $this->assertSame('Enquired again', $titles[$first + 2]);
+        $this->assertSame($titles, array_column(collect($timeline)->sortBy('at')->values()->all(), 'title'));
+
+        $details = collect($timeline[$first]['details'])->pluck('value', 'label');
+        $this->assertSame('Facebook', $details['Source']);
+        $this->assertSame('Vanam', $details['Project']);
+        $this->assertSame('18 Dec 2026, 10:18 AM', $details['Enquired']);
+        $this->assertSame('enquired_again', $timeline[$first]['kind']);
+
+        $this->assertSame('WhatsApp', collect($timeline[$first + 2]['details'])->pluck('value', 'label')['Source']);
+    }
+
     public function test_a_repeat_on_a_lead_nobody_active_holds_alerts_the_admins(): void
     {
         $this->sam->update(['is_active' => false]);
@@ -251,9 +355,9 @@ class RepeatEnquiryTest extends TestCase
 
         $actions = LeadActivity::where('lead_id', $lead->id)->orderBy('id')->pluck('action')->all();
         $this->assertSame([LeadActivity::EnquiredAgain, LeadActivity::StageChanged], array_values(array_diff($actions, LeadActivity::CHILDREN)));
-        $this->assertSame($source, LeadActivity::where('action', LeadActivity::EnquiredAgain)->sole()->to_value);
-
         $enquiry = LeadEnquiry::sole();
+        $this->assertSame((string) $enquiry->id, LeadActivity::where('action', LeadActivity::EnquiredAgain)->sole()->to_value);
+
         $this->assertSame($lead->id, $enquiry->lead_id);
         $this->assertSame($source, $enquiry->source);
         $this->assertTrue($enquiry->reopened);
