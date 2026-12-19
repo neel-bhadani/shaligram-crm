@@ -100,8 +100,11 @@ class TodoController extends Controller
                  | warning has to stay quiet about, because the receiving person
                  | is not known until the round robin runs on save.
                  */
-                'lead:id,first_name,middle_name,last_name,mobile_number,alternate_mobile_number,stage,project_id,stage_changed_at,created_at,not_connected_count,assigned_to,assigned_role',
+                'lead:id,first_name,middle_name,last_name,mobile_number,alternate_mobile_number,stage,project_id,stage_changed_at,created_at,not_connected_count,assigned_to,assigned_role,source,channel_partner_id,broker_name',
                 'lead.project:id,name',
+                // the Source column's partner line — parent for display_label
+                'lead.channelPartner:id,name,parent_id',
+                'lead.channelPartner.parent:id,name',
                 // the "Repeat enquiry" label beside the stage
                 'lead.openEnquiries:id,lead_id,source,enquired_at',
                 // role too: the Handled by column stacks it under the name
@@ -115,7 +118,8 @@ class TodoController extends Controller
 
         return Inertia::render('Todos/Index', [
             // Carry this view’s filters so another tab cannot change pagination results.
-            'todos' => $rows->paginate(15)->appends(['reset' => 1] + $filters),
+            'todos' => $rows->paginate(15)->appends(['reset' => 1] + $filters)
+                ->through(fn (Todo $todo) => $this->withSourceLabels($todo)),
             'tab' => $tab,
             /*
              | The tab badges, and they are deliberately not the chips. They
@@ -170,6 +174,22 @@ class TodoController extends Controller
                     : [],
             ],
         ]);
+    }
+
+    /**
+     * The Source column: the lead's source label as the Leads page names it
+     * (null for an empty or unknown key) and the broker it came through.
+     */
+    private function withSourceLabels(Todo $todo): Todo
+    {
+        if ($todo->lead) {
+            $source = $todo->lead->source;
+
+            $todo->lead->setAttribute('source_label', CrmTaxonomy::allSources()[$source] ?? null);
+            $todo->lead->append('broker_label');
+        }
+
+        return $todo;
     }
 
     /**

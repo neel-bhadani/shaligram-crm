@@ -225,6 +225,9 @@ const isOverdue = t => t.status === 'pending' && new Date(t.scheduled_at) < new 
 const leadName = t => t.lead?.full_name ?? 'Lead deleted'
 // still on the WhatsApp default project: its real one is not chosen yet
 const projectNotChosen = t => !!t.lead && t.lead.project_id === props.options.whatsAppDefaultProjectId
+// the Source column: label from lead_sources, plus the broker it came through
+const sourceLabel = t => t.lead?.source_label || '—'
+const sourceTitle = t => [t.lead?.source_label, t.lead?.broker_label].filter(Boolean).join(' · ') || null
 const leadLine = t => [t.lead?.mobile_number, t.lead?.project?.name].filter(Boolean).join(' · ') || '—'
 
 /* ---------------- inline expandable activity ---------------- */
@@ -305,7 +308,7 @@ function toggleActivity(t) {
  | tab-dependent ones.
  */
 const activityColspan = computed(() => {
-  let cols = 5 // expand, Lead, Type, Scheduled, Stage
+  let cols = 6 // expand, Lead, Type, Scheduled, Stage, Source
   cols += props.tab === 'completed' ? 3 : 0 // Outcome, Remarks, Completed
   if (props.tab !== 'completed') cols += isAdmin.value ? 2 : 1 // Handled by + Due, or just Due
   cols += 1 // actions
@@ -437,6 +440,7 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
             <th class="px-4 py-2.5 font-semibold">Type</th>
             <th class="px-4 py-2.5 font-semibold">Scheduled</th>
             <th class="px-4 py-2.5 font-semibold">Stage</th>
+            <th class="px-4 py-2.5 font-semibold">Source</th>
             <th v-if="tab === 'completed'" class="px-4 py-2.5 font-semibold">Outcome</th>
             <th v-if="tab === 'completed'" class="px-4 py-2.5 font-semibold">Remarks</th>
             <th v-else-if="isAdmin" class="px-4 py-2.5 font-semibold">Handled by</th>
@@ -470,6 +474,10 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
               <td class="px-4 py-3">{{ fmt(t.scheduled_at) }}</td>
               <td class="px-4 py-3">
                 <div class="flex flex-wrap items-center gap-1"><StageBadge v-if="t.lead" :stage="t.lead.stage" /><RepeatEnquiryBadge :info="t.lead?.repeat_enquiry" /></div>
+              </td>
+              <td class="max-w-[160px] px-4 py-3" :title="sourceTitle(t)">
+                <div class="truncate">{{ sourceLabel(t) }}</div>
+                <div v-if="t.lead?.broker_label" class="truncate text-xs text-slate-400">{{ t.lead.broker_label }}</div>
               </td>
 
               <template v-if="tab === 'completed'">
@@ -572,6 +580,7 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
             <div class="flex flex-col items-end gap-1">
               <StageBadge v-if="t.lead" :stage="t.lead.stage" />
               <RepeatEnquiryBadge :info="t.lead?.repeat_enquiry" />
+              <div class="max-w-[160px] truncate text-xs text-slate-400" :title="sourceTitle(t)">Source: {{ sourceTitle(t) ?? '—' }}</div>
             </div>
           </div>
 
