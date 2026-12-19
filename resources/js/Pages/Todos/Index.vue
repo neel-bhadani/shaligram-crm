@@ -308,7 +308,7 @@ function toggleActivity(t) {
  | tab-dependent ones.
  */
 const activityColspan = computed(() => {
-  let cols = 6 // expand, Lead, Source, Type, Scheduled, Stage
+  let cols = 6 // expand, Lead, Type, Scheduled, Stage, Source
   cols += props.tab === 'completed' ? 3 : 0 // Outcome, Remarks, Completed
   if (props.tab !== 'completed') cols += isAdmin.value ? 2 : 1 // Handled by + Due, or just Due
   cols += 1 // actions
@@ -437,10 +437,10 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
           <tr class="bg-slate-50 text-left text-xs text-slate-500">
             <th class="w-10 px-2 py-2.5"><span class="sr-only">Expand activity</span></th>
             <th class="px-4 py-2.5 font-semibold">Lead</th>
-            <th class="px-4 py-2.5 font-semibold">Source</th>
             <th class="px-4 py-2.5 font-semibold">Type</th>
             <th class="px-4 py-2.5 font-semibold">Scheduled</th>
             <th class="px-4 py-2.5 font-semibold">Stage</th>
+            <th class="px-4 py-2.5 font-semibold">Source</th>
             <th v-if="tab === 'completed'" class="px-4 py-2.5 font-semibold">Outcome</th>
             <th v-if="tab === 'completed'" class="px-4 py-2.5 font-semibold">Remarks</th>
             <th v-else-if="isAdmin" class="px-4 py-2.5 font-semibold">Handled by</th>
@@ -470,14 +470,14 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
                 <div class="font-semibold" :class="t.lead ? '' : 'italic text-slate-400'">{{ leadName(t) }}</div>
                 <div class="text-xs text-slate-400">{{ leadLine(t) }}<ProjectNotChosenBadge :show="projectNotChosen(t)" /></div>
               </td>
-              <td class="max-w-[160px] px-4 py-3" :title="sourceTitle(t)">
-                <div class="truncate">{{ sourceLabel(t) }}</div>
-                <div v-if="t.lead?.broker_label" class="truncate text-xs text-slate-400">{{ t.lead.broker_label }}</div>
-              </td>
               <td class="px-4 py-3">{{ options.types[t.type] }}</td>
               <td class="px-4 py-3">{{ fmt(t.scheduled_at) }}</td>
               <td class="px-4 py-3">
                 <div class="flex flex-wrap items-center gap-1"><StageBadge v-if="t.lead" :stage="t.lead.stage" /><RepeatEnquiryBadge :info="t.lead?.repeat_enquiry" /></div>
+              </td>
+              <td class="max-w-[160px] px-4 py-3" :title="sourceTitle(t)">
+                <div class="truncate">{{ sourceLabel(t) }}</div>
+                <div v-if="t.lead?.broker_label" class="truncate text-xs text-slate-400">{{ t.lead.broker_label }}</div>
               </td>
 
               <template v-if="tab === 'completed'">
@@ -580,12 +580,11 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
             <div class="flex flex-col items-end gap-1">
               <StageBadge v-if="t.lead" :stage="t.lead.stage" />
               <RepeatEnquiryBadge :info="t.lead?.repeat_enquiry" />
+              <div class="max-w-[160px] truncate text-xs text-slate-400" :title="sourceTitle(t)">Source: {{ sourceTitle(t) ?? '—' }}</div>
             </div>
           </div>
 
           <dl class="grid grid-cols-2 gap-y-1 text-xs">
-            <dt class="text-slate-400">Source</dt>
-            <dd class="min-w-0 truncate text-right" :title="sourceTitle(t)">{{ sourceTitle(t) ?? '—' }}</dd>
             <dt class="text-slate-400">Type</dt><dd class="text-right">{{ options.types[t.type] }}</dd>
             <dt class="text-slate-400">Scheduled</dt><dd class="text-right">{{ fmt(t.scheduled_at) }}</dd>
             <template v-if="t.status === 'pending'">
