@@ -225,6 +225,9 @@ const isOverdue = t => t.status === 'pending' && new Date(t.scheduled_at) < new 
 const leadName = t => t.lead?.full_name ?? 'Lead deleted'
 // still on the WhatsApp default project: its real one is not chosen yet
 const projectNotChosen = t => !!t.lead && t.lead.project_id === props.options.whatsAppDefaultProjectId
+// the Source column: label from lead_sources, plus the broker it came through
+const sourceLabel = t => t.lead?.source_label || '—'
+const sourceTitle = t => [t.lead?.source_label, t.lead?.broker_label].filter(Boolean).join(' · ') || null
 const leadLine = t => [t.lead?.mobile_number, t.lead?.project?.name].filter(Boolean).join(' · ') || '—'
 
 /* ---------------- inline expandable activity ---------------- */
@@ -305,7 +308,7 @@ function toggleActivity(t) {
  | tab-dependent ones.
  */
 const activityColspan = computed(() => {
-  let cols = 5 // expand, Lead, Type, Scheduled, Stage
+  let cols = 6 // expand, Lead, Source, Type, Scheduled, Stage
   cols += props.tab === 'completed' ? 3 : 0 // Outcome, Remarks, Completed
   if (props.tab !== 'completed') cols += isAdmin.value ? 2 : 1 // Handled by + Due, or just Due
   cols += 1 // actions
@@ -434,6 +437,7 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
           <tr class="bg-slate-50 text-left text-xs text-slate-500">
             <th class="w-10 px-2 py-2.5"><span class="sr-only">Expand activity</span></th>
             <th class="px-4 py-2.5 font-semibold">Lead</th>
+            <th class="px-4 py-2.5 font-semibold">Source</th>
             <th class="px-4 py-2.5 font-semibold">Type</th>
             <th class="px-4 py-2.5 font-semibold">Scheduled</th>
             <th class="px-4 py-2.5 font-semibold">Stage</th>
@@ -465,6 +469,10 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
               <td class="px-4 py-3">
                 <div class="font-semibold" :class="t.lead ? '' : 'italic text-slate-400'">{{ leadName(t) }}</div>
                 <div class="text-xs text-slate-400">{{ leadLine(t) }}<ProjectNotChosenBadge :show="projectNotChosen(t)" /></div>
+              </td>
+              <td class="max-w-[160px] px-4 py-3" :title="sourceTitle(t)">
+                <div class="truncate">{{ sourceLabel(t) }}</div>
+                <div v-if="t.lead?.broker_label" class="truncate text-xs text-slate-400">{{ t.lead.broker_label }}</div>
               </td>
               <td class="px-4 py-3">{{ options.types[t.type] }}</td>
               <td class="px-4 py-3">{{ fmt(t.scheduled_at) }}</td>
@@ -576,6 +584,8 @@ watch(() => props.todos, () => { expandedTodoId.value = null })
           </div>
 
           <dl class="grid grid-cols-2 gap-y-1 text-xs">
+            <dt class="text-slate-400">Source</dt>
+            <dd class="min-w-0 truncate text-right" :title="sourceTitle(t)">{{ sourceTitle(t) ?? '—' }}</dd>
             <dt class="text-slate-400">Type</dt><dd class="text-right">{{ options.types[t.type] }}</dd>
             <dt class="text-slate-400">Scheduled</dt><dd class="text-right">{{ fmt(t.scheduled_at) }}</dd>
             <template v-if="t.status === 'pending'">
